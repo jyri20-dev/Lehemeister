@@ -208,6 +208,8 @@ Only("H13: masin legacy-režiimis", "H13", L.Info, i => i.HumanFactor.LegacyMach
 var h14 = Only("H14: käsitsi gaas ei sobi", "H14", L.Warning, i => { i.SelectedGas = "N2"; Rows(i)[0].GasMismatch = true; });
 Check(h14.Message.Contains("N2") && h14.Message.Contains("O2"), "H14: teade nimetab valitud (N2) ja kasutatud (O2) gaasi");
 Only("H15: materjali hind puudub", "H15", L.Warning, i => Rows(i)[2].PriceMissing = true);
+var h25 = Only("H25: vasel terase tihedus", "H25", L.Warning, i => Rows(i)[1].DensityDoubt = (7.85, 8.93));
+Check(h25.Message.Contains("tabelis 7,85, peaks olema 8,93 g/cm³") && h25.MessageEn.Contains("table 7.85, should be 8.93 g/cm³"), "H25: teates on tabeli ja õige tihedus");
 
 // ── 13. H16: laud ja suurim teadaolev leht ────────────────────────────────
 void Size(FinalCheckInput i, int row, double w, double h) { Rows(i)[row].WidthMm = w; Rows(i)[row].HeightMm = h; }

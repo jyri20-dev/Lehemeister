@@ -10,12 +10,12 @@ public static partial class UiLanguage
     private static readonly Dictionary<string, string> English2716TotalTime = new(StringComparer.Ordinal)
     {
         // Kalkulatsiooni kaardid
-        ["MASINA AEG"] = "MACHINE TIME", ["KOGUAEG"] = "TOTAL TIME",
+        ["Masina aeg"] = "Machine time", ["Koguaeg"] = "Total time",
         ["Klõps: lõppkontroll koguaja jaotusega."] = "Click: final check with the total time breakdown.",
         ["Impordi esmalt detailid."] = "Import parts first.",
         ["Vali masin: koguaeg arvutatakse valitud masina järgi."] = "Select a machine: the total time is computed for the selected machine.",
         // Hinnajaotus: AEG TÜKI KOHTA
-        ["AEG TÜKI KOHTA"] = "TIME PER PIECE", ["Puhas lõikeaeg"] = "Net cutting time", ["Masina lisad/tk"] = "Machine extras/pc",
+        ["Aeg tüki kohta"] = "Time per piece", ["Puhas lõikeaeg"] = "Net cutting time", ["Masina lisad/tk"] = "Machine extras/pc",
         ["Inimfaktor/tk"] = "Human factor/pc", ["Koguaeg/tk"] = "Total time/pc",
         ["Lehe tsükkel (paletivahetus, laadimine) + detailidevaheline aeg + seadistus / kogus, jagatud tüki kohta"] =
             "Sheet cycle (pallet change, loading) + time between parts + setup / quantity, per piece",

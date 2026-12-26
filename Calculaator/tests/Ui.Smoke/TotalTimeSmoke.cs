@@ -15,8 +15,8 @@ using FinestSteelCalculator.Core.Services;
 using FinestSteelCalculator.Infrastructure.Services;
 
 /// <summary>
-/// 2.7.16 (w2-total-ui, spetsifikatsioon ptk 3) töö koguaeg kasutajaliideses: Kalkulatsiooni kaardid „MASINA AEG” / „KOGUAEG”
-/// (= JobTime.TotalMin, Jüri jaotus vihjes, klõps avab lõppkontrolli), hinnajaotuse plokk „AEG TÜKI KOHTA”, hind lülitiga
+/// 2.7.16 (w2-total-ui, spetsifikatsioon ptk 3) töö koguaeg kasutajaliideses: Kalkulatsiooni kaardid „Masina aeg” / „KOGUAEG”
+/// (= JobTime.TotalMin, Jüri jaotus vihjes, klõps avab lõppkontrolli), hinnajaotuse plokk „Aeg tüki kohta”, hind lülitiga
 /// total_time_in_price (väljas → sama mis ilma teenuseta, sees → kasvab), Nestingu statistika read, PDF read ja leht „TÖÖ KOGUAEG”,
 /// Kalkulatsiooni Excel (Table p. 1 lülitiga väljas rakkude kaupa identne MonitorSheetWriter-iga, uus inimfaktori overload,
 /// Kokkuvõte ja Hinnajaotus), pakkumise ehitus (klient, 3 aega, mudel, lõppkontrolli värav), HumanFactor = null → 2.7.15 tekstid,
@@ -81,8 +81,8 @@ sealed class TotalTimeSmoke : ISmokeSection
             var cardTotal = (Border)calc.FindName("CardTotalTime");
             var cardMachine = (Border)calc.FindName("CardMachineTime");
             var cards = (System.Windows.Controls.Primitives.UniformGrid)calc.FindName("SummaryCardsGrid");
-            check(lblMachine.Text == "MASINA AEG" && lblTotal.Text == "KOGUAEG" && cards.Children.Count == 6 && cards.Columns == 6,
-                $"calculation page: cards „MASINA AEG” and „KOGUAEG” exist (6 cards, {cards.Columns} columns)");
+            check(lblMachine.Text == "Masina aeg" && lblTotal.Text == "Koguaeg" && cards.Children.Count == 6 && cards.Columns == 6,
+                $"calculation page: cards „Masina aeg” and „KOGUAEG” exist (6 cards, {cards.Columns} columns)");
             SharedState.Settings.ShowPricing = false;
             calc.ApplyPricingVisibility();          // seab kuue kaardiga 6 / 4 (integraator); partial (Columns kuulaja) hoiab sama arvu
             int hiddenColumns = cards.Columns;
@@ -90,7 +90,7 @@ sealed class TotalTimeSmoke : ISmokeSection
             calc.ApplyPricingVisibility();
             check(hiddenColumns == 4 && cards.Columns == 6, $"calculation page: pricing hidden → 4 columns, shown → 6 (was {hiddenColumns} / {cards.Columns})");
             check(txtTotal.Text == JobTimeText.Min(expected.TotalMin) && txtMachine.Text == JobTimeText.Min(expected.MachineMin) && txtTotal.Text == "65,2 min",
-                $"calculation page: „KOGUAEG” = JobTime.TotalMin ({txtTotal.Text}), „MASINA AEG” = MachineMin ({txtMachine.Text})");
+                $"calculation page: „KOGUAEG” = JobTime.TotalMin ({txtTotal.Text}), „Masina aeg” = MachineMin ({txtMachine.Text})");
             string hint = cardTotal.ToolTip as string ?? "";
             string[] jyri = { "Masina lõikeaeg", "Lehe otsimine ja ettevalmistus", "Lehe peale panemine", "Lehe mahavõtt", "Restvõre eemaldamine", "Laua ja lehe koristamine", "Detailide käsitsemine (sh abivahend)" };
             var positions = jyri.Select(l => hint.IndexOf(l + ":", StringComparison.Ordinal)).ToList();
@@ -125,20 +125,20 @@ sealed class TotalTimeSmoke : ISmokeSection
             var lastRes = t2.LastResult;
             check(lastRes != null && cutPiece.Text == $"{lastRes.CutTimeMin:0.00} min" && extraPiece.Text == $"{share.MachineExtraMinPerPiece:0.00} min"
                   && humanPiece.Text == $"{share.HumanMinPerPiece:0.00} min" && totalPiece.Text == $"{lastRes.CutTimeMin + share.MachineExtraMinPerPiece + share.HumanMinPerPiece:0.00} min"
-                  && ((TextBlock)calc.FindName("LblPerPieceTime")).Text == "AEG TÜKI KOHTA",
-                $"breakdown panel: „AEG TÜKI KOHTA” = net cutting time {cutPiece.Text}, machine extras/pc {extraPiece.Text}, human factor/pc {humanPiece.Text}, total/pc {totalPiece.Text}");
+                  && ((TextBlock)calc.FindName("LblPerPieceTime")).Text == "Aeg tüki kohta",
+                $"breakdown panel: „Aeg tüki kohta” = net cutting time {cutPiece.Text}, machine extras/pc {extraPiece.Text}, human factor/pc {humanPiece.Text}, total/pc {totalPiece.Text}");
             var legacyLabel = (TextBlock)calc.FindName("LblBreakHumanFactor");
             check(legacyLabel.Text == "Inimfaktor" && legacyLabel.Visibility == Visibility.Collapsed,
                 "breakdown panel: the 2.7.15 „Inimfaktor” row (s/pc) stays for legacy machines and is hidden without part handling time");
-            // Rea valiku tühistamine (PartsGrid_SelectionChanged → ClearBreakdown) tühjendab ka ploki „AEG TÜKI KOHTA” (integraator, w2-total-ui p 7).
+            // Rea valiku tühistamine (PartsGrid_SelectionChanged → ClearBreakdown) tühjendab ka ploki „Aeg tüki kohta” (integraator, w2-total-ui p 7).
             var perPiecePanel = (FrameworkElement)calc.FindName("PerPieceTimePanel");
             Invoke(calc, "ClearBreakdown");
             check(cutPiece.Text == "—" && extraPiece.Text == "—" && humanPiece.Text == "—" && totalPiece.Text == "—" && perPiecePanel.ToolTip == null
                   && ((TextBlock)calc.FindName("TxtBreakTotal")).Text == "—",
-                "breakdown panel: clearing the breakdown (row selection cleared) also clears „AEG TÜKI KOHTA” and its hint");
+                "breakdown panel: clearing the breakdown (row selection cleared) also clears „Aeg tüki kohta” and its hint");
             Invoke(calc, "ShowBreakdown", t2);
             check(totalPiece.Text == $"{lastRes!.CutTimeMin + share.MachineExtraMinPerPiece + share.HumanMinPerPiece:0.00} min" && perPiecePanel.ToolTip is string,
-                "breakdown panel: showing the row again fills „AEG TÜKI KOHTA” back");
+                "breakdown panel: showing the row again fills „Aeg tüki kohta” back");
 
             // ── Hind: lüliti väljas → sama mis ilma teenuseta; sees → kasvab (tunnihind 30 €/h) ─────────────────────
             SharedState.HumanFactor = null;
@@ -378,6 +378,9 @@ sealed class TotalTimeSmoke : ISmokeSection
                   && quote.HumanMin == current.HumanMin && quote.JobMin == current.TotalMin && !current.SheetsEstimated
                   && quote.CutTimeModel == CutTimeProfile.ProfileOf(disc, SharedState.Settings) && quote.TimeBreakdown != null && quote.TimeBreakdown.HumanLines.Count == 10,
                 $"quote: client from the selected customer, cutting time 10,0 stays TotalMin, machine/human/job minutes from JobTime (nest), model „{quote.CutTimeModel}”, breakdown JSON");
+            check(quote.Rows.Count == SharedState.CalcRows.Count && quote.Rows.Zip(SharedState.CalcRows).All(p => QuotePart.Unpack(p.First.Part) is { } part
+                    && part.PierceCount == p.Second.PierceCount && part.Outlines.Count == p.Second.Outlines.Count && part.OpsPrice == p.Second.OpsPrice),
+                "quote: every row keeps its whole part (pierces, contours, operations), so opening it gives the same time and price");
             var triggers = new List<FinalCheckTrigger>();
             FinalCheckHooks.Gate = t => { triggers.Add(t); return false; };
             Invoke(quotePage, "BtnNewQuote_Click", null, new RoutedEventArgs());
@@ -385,16 +388,16 @@ sealed class TotalTimeSmoke : ISmokeSection
             check(triggers.Count == 1 && triggers[0] == FinalCheckTrigger.QuoteSave, "quote: saving asks FinalCheckHooks.Ensure(QuoteSave) first; „Tagasi” cancels the save");
 
             // ── Tõlked ──────────────────────────────────────────────────────────────────────────────────────────────
-            string[] texts = { "MASINA AEG", "KOGUAEG", "AEG TÜKI KOHTA", "Puhas lõikeaeg", "Masina lisad/tk", "Inimfaktor/tk", "Koguaeg/tk", "Masinaaeg", "Koguaeg", "Mudel",
+            string[] texts = { "Masina aeg", "Koguaeg", "Aeg tüki kohta", "Puhas lõikeaeg", "Masina lisad/tk", "Inimfaktor/tk", "Koguaeg/tk", "Masinaaeg", "Koguaeg", "Mudel",
                 "Lõikeaja mudel", "Inimfaktor min/tk", "Koguaeg min/tk", "hinnang, kinnitamata", "≈ hinnang, nestimata", "Läbilaskeaeg", "Masinaaeg kokku", "Koguaeg kokku",
                 "Lehe tsükkel (paletivahetus, laadimine) + detailidevaheline aeg + seadistus / kogus, jagatud tüki kohta" };
             var untranslated = texts.Concat(jyri).Where(t => UiLanguage.Translate(t, "en") == t).ToList();
             check(untranslated.Count == 0 && UiLanguage.Translate("Koguaeg: 65,2 min", "en") == "Total time: 65,2 min",
                 "translations: every new label, header and note has an English translation" + (untranslated.Count == 0 ? "" : " (missing: " + string.Join(", ", untranslated) + ")"));
             UiLanguage.Apply(calc, "en");
-            bool english = lblMachine.Text == "MACHINE TIME" && lblTotal.Text == "TOTAL TIME" && ((TextBlock)calc.FindName("LblPerPieceTime")).Text == "TIME PER PIECE";
+            bool english = lblMachine.Text == "Machine time" && lblTotal.Text == "Total time" && ((TextBlock)calc.FindName("LblPerPieceTime")).Text == "Time per piece";
             UiLanguage.Apply(calc, "et");
-            check(english && lblMachine.Text == "MASINA AEG" && lblTotal.Text == "KOGUAEG", "calculation page in English: the cards and the per-piece block are translated and switch back");
+            check(english && lblMachine.Text == "Masina aeg" && lblTotal.Text == "Koguaeg", "calculation page in English: the cards and the per-piece block are translated and switch back");
             check(JobTimeText.Hint(nestJob, true).Contains("Machine cutting time:") && JobTimeText.Hint(nestJob, true).Contains("Part handling (incl. lifting aid):")
                   && JobTimeText.Groups(nestJob).Select(g => g.Label).SequenceEqual(jyri),
                 "JobTimeText: Jüri's 7 members in order; English hint");

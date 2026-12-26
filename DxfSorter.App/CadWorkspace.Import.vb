@@ -158,6 +158,7 @@ Partial Friend NotInheritable Class CadWorkspace
             openedName = IO.Path.GetFileNameWithoutExtension(fileName)
             drawnNeutral = 0
             drawnThickness = If(scan.Thickness > 0 AndAlso scan.Thickness <= 50, scan.Thickness, 0)
+            Dim stock = GuessStock(fileName, False)
             ShowStyle(True)
             Dim state As New ImportState With {.File = fileName, .Scan = scan, .Factor = scan.Factor}
             PlaceScan(state)
@@ -165,7 +166,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.Project.Undo.Clear()
             ShowImportPanel()
             SendCommand("MenuId.Zoom.Total")
-            statusLabel.Text = DxfSorter.UiText.Translate("Avatud ja puhastatud:") & " " & IO.Path.GetFileName(fileName)
+            statusLabel.Text = DxfSorter.UiText.Translate("Avatud ja puhastatud:") & " " & IO.Path.GetFileName(fileName) & stock
             Diagnostics.EventInfo("Joonestus 2D: PDF imporditud", "leht " & scan.Page.ToString(CultureInfo.InvariantCulture) & "/" & scan.PageCount.ToString(CultureInfo.InvariantCulture) &
                 "; mõõtkava 1:" & scan.Factor.ToString("0.###", CultureInfo.InvariantCulture) & " (" & scan.FactorSource.ToString() & "); vaateid " & scan.Views.Count.ToString(CultureInfo.InvariantCulture) & "; " &
                 String.Join(", ", scan.Items.GroupBy(Function(one) one.Role).Select(Function(g) g.Key.ToString() & " " & g.Count().ToString(CultureInfo.InvariantCulture))), fileName)
@@ -294,6 +295,7 @@ Partial Friend NotInheritable Class CadWorkspace
         cad.CadFrame.Project = whole
         openedName = IO.Path.GetFileNameWithoutExtension(fileName)
         AbsorbBendNotes()
+        Dim stock = GuessStock(fileName)
         Dim model = DrawingModel
         Dim items = Enumerable.Range(0, model.Count).Select(Function(index) model(index)).Where(Function(item) Not IsAuxObject(item)).ToList()
         Dim roles As New Dictionary(Of IGeoObject, SheetRole)
@@ -385,7 +387,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ShowStyle(True)
         ShowImportPanel()
         SendCommand("MenuId.Zoom.Total")
-        statusLabel.Text = DxfSorter.UiText.Translate("Avatud ja puhastatud:") & " " & IO.Path.GetFileName(fileName)
+        statusLabel.Text = DxfSorter.UiText.Translate("Avatud ja puhastatud:") & " " & IO.Path.GetFileName(fileName) & stock
         Diagnostics.EventInfo("Joonestus 2D: joonis imporditud ja puhastatud", "objekte " & items.Count.ToString(CultureInfo.InvariantCulture) & ", välja võetud " &
                               gone.Count.ToString(CultureInfo.InvariantCulture) & " (" & String.Join(", ", gone.GroupBy(Function(item) roles(item)).Select(Function(g) g.Key.ToString() & " " & g.Count().ToString(CultureInfo.InvariantCulture))) & ")" &
                               Environment.NewLine & String.Join(Environment.NewLine, state.Warnings), fileName)

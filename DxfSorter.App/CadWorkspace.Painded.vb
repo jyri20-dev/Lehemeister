@@ -110,9 +110,12 @@ Partial Friend NotInheritable Class CadWorkspace
         Return True
     End Function
 
-    ''' <summary>Paindejoon servaga paralleelselt: serv, siis kaugus või koht. Joon tuleb kohe kontuurist kontuurini.</summary>
+    ''' <summary>Paindejoon servaga paralleelselt nagu paralleelne abijoon: nurk, kaugus ja klõps serval (või serv enne ja kaugus pärast). Joon
+    ''' tuleb kohe kontuurist kontuurini; sama kaugus kehtib järgmistele servadele kuni Esc.</summary>
     Private Iterator Function StepsBendLine() As IEnumerable(Of CadStep)
         Dim kept = 0.0
+        ' Nurk on antud (trükitud või Enteriga samaks jäetud): järgmine arv on kaugus.
+        Dim angled = False
         Do
             Dim outlines = DraftParts.Find(ContourPieces().Select(Function(found) found.Curve).ToList())
             ' Kontuurist kontuurini; kui kontuur ei ole veel kinni, jääb joon serva pikkuseks.
@@ -124,31 +127,52 @@ Partial Friend NotInheritable Class CadWorkspace
                              Next
                              Return line
                          End Function
-            Dim signed = Function(edge As DraftCurve, value As Double, p As DPoint) If((p - edge.A).Dot(edge.Heading(0).Left()) < 0, -value, value)
+            ' Pool, kuhu joon tuleb: hiire pool. Detaili välisserval on paine ainult detaili sees, ka siis, kui hiir oli veidi väljas.
+            Dim signed = Function(edge As DraftCurve, value As Double, p As DPoint) As Double
+                             Dim across_ = edge.Heading(0).Left(), way = If((p - edge.A).Dot(across_) < 0, -1, 1)
+                             Dim held_ = Function(turn As Integer) outlines.Any(Function(part) part.Holds(edge.At(0.5) + turn * 0.3 * across_))
+                             Return value * If(held_(-way) AndAlso Not held_(way), -way, way)
+                         End Function
+            Dim outside = Function(edge As DraftCurve, line As DraftCurve) line IsNot Nothing AndAlso outlines.Any(Function(part) part.Holds(edge.At(0.5))) AndAlso Not outlines.Any(Function(part) part.Holds(line.At(0.5)))
             Dim held = kept
-            Dim pick = AskItem(If(held = 0, "Vali serv, millega paine on paralleelne. Arv muudab nurka ja raadiust: 90 2, miinusega on paine alla.",
-                                            "Klõpsa järgmise serva kõrval detaili pool: kaugus jääb samaks. Esc lõpetab."),
+            Dim pick = AskItem(If(held > 0, "Klõpsa serva detaili pool: paindejoon tuleb kohe. Uus arv muudab kaugust, kaks arvu nurka ja kaugust (45 30). Esc lõpetab.",
+                               If(angled, "Sisesta kaugus servast või klõpsa serva.",
+                                          "Sisesta painde nurk või nurk ja kaugus servast (90 30; miinus = alla), või klõpsa kohe serva. Enter jätab nurga samaks.")),
                                Function(found) IsStraight(found) AndAlso Not found.Guide, "Siin ei ole sirget serva.")
             pick.WantsSeveral = True
+            pick.WantsBlank = held = 0 AndAlso Not angled
             pick.Lead = BendLead() & If(held = 0, "", " · " & Mm(held))
             If held > 0 Then
                 pick.Grip = 40
+                ' Trükitud uus kaugus on eelvaates kohe näha.
+                Dim shown = Function() Math.Abs(If(RunningSteps()?.TypedNumbers()?.FirstOrDefault(), held))
                 pick.Preview = Function(p)
                                    Dim over = RunningSteps().Hover
-                                   If Not over.Found Then Return NoCurves
+                                   If Not over.Found OrElse shown() < 0.0000001 Then Return NoCurves
                                    Dim mouse = RunningSteps().RawPointer
-                                   Return Ghosts(across(over.Curve, signed(over.Curve, held, mouse), mouse))
+                                   Return Ghosts(across(over.Curve, signed(over.Curve, shown(), mouse), mouse))
                                End Function
-                pick.Reading = Function(action) If(action.Hover.Found, New List(Of String) From {Mm(held)}, Nothing)
+                pick.Reading = Function(action) If(action.Hover.Found, New List(Of String) From {Mm(shown())}, Nothing)
             End If
             Yield pick
+            If pick.Gave = StepAnswer.Blank Then
+                angled = True
+                Continue Do
+            End If
             If pick.Gave = StepAnswer.Value Then
-                TakeBend(pick.Numbers)
+                ' Üks arv: enne nurk, siis kaugus. Mitu arvu: nurk, kaugus ja soovi korral raadius.
+                Dim given = pick.Numbers, turned = given.Count > 1 OrElse (held = 0 AndAlso Not angled)
+                If turned AndAlso Not TakeBend(If(given.Count > 2, {given(0), given(2)}, {given(0)})) Then Continue Do
+                If turned Then angled = True
+                If given.Count = 1 AndAlso turned Then Continue Do
+                Dim far_ = Math.Abs(given(If(turned, 1, 0)))
+                If far_ < 0.0000001 Then Say("Kaugus peab olema nullist erinev.") Else kept = far_
                 Continue Do
             End If
             Dim source = pick.Hit.Curve
             If held > 0 Then
-                AddBend(across(source, signed(source, held, pick.Spot), pick.Spot))
+                Dim ready = across(source, signed(source, held, pick.Spot), pick.Spot)
+                If outside(source, ready) Then Say("Selle kaugusega jääb paindejoon detailist välja.") Else AddBend(ready)
                 Continue Do
             End If
             Dim n = source.Heading(0).Left()
@@ -161,9 +185,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim place As DPoint
             If far.Gave = StepAnswer.Value Then
                 place = If(RunningSteps()?.RawPointer, source.At(0.5) + n)
-                ' Hiir võib olla veel serval: siis läheb paine kontuuri sisse.
-                Dim inward = outlines.Any(Function(part) part.Holds(source.At(0.5) + Math.Max(0.01, Math.Min(0.5, Math.Abs(far.Number) / 2)) * n))
-                distance = Math.Abs(far.Number) * If(Math.Abs(gap(place)) > PixelsToMm(6), If(gap(place) < 0, -1, 1), If(inward, 1, -1))
+                distance = signed(source, Math.Abs(far.Number), place)
                 kept = Math.Abs(far.Number)
             Else
                 place = far.Spot
@@ -174,7 +196,13 @@ Partial Friend NotInheritable Class CadWorkspace
                 kept = 0
                 Continue Do
             End If
-            AddBend(across(source, distance, place))
+            Dim made = across(source, distance, place)
+            If outside(source, made) Then
+                Say("Selle kaugusega jääb paindejoon detailist välja.")
+                kept = 0
+            Else
+                AddBend(made)
+            End If
         Loop
     End Function
 
@@ -236,7 +264,8 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub AfterBends()
-        Report(DxfSorter.UiText.Translate("Paindejooni joonisel:") & " " & BendLines().Count.ToString(CultureInfo.CurrentCulture))
+        Report(DxfSorter.UiText.Translate("Paindejooni joonisel:") & " " & BendLines().Count.ToString(CultureInfo.CurrentCulture) & ". " & DxfSorter.UiText.Translate("Painutatud kuju näitab nupp Tee 3D."))
+        ShowPartBar()
         RefreshMarks()
     End Sub
 
@@ -303,6 +332,28 @@ Partial Friend NotInheritable Class CadWorkspace
         cad.CadFrame.Project.Undo.Clear()
     End Sub
 
+    ''' <summary>Avatud joonise paksus tekstist või failinimest, kui see on ühene. Tagastab märkuse olekureale ("" = paksust ei leitud või see
+    ''' oli joonisel juba kirjas).</summary>
+    Private Function GuessStock(fileName As String, Optional written As Boolean = True) As String
+        GuessedThickness(False)
+        If drawnThickness > 0 Then Return ""
+        Dim texts As New List(Of String)
+        If written Then CollectTexts(SceneItems(), texts, 0)
+        Dim guess = DxfSorter.StockGuess.Find(fileName, texts)
+        If Not (guess.Thickness > 0) Then Return ""
+        drawnThickness = guess.Thickness
+        GuessedThickness(guess.FromName)
+        Return ". " & DxfSorter.UiText.Translate(If(guess.FromName, "Paksus failinimest, kontrolli:", "Paksus joonise tekstist, kontrolli:")) & " " & guess.Thickness.ToString("0.##", CultureInfo.CurrentCulture) & " mm"
+    End Function
+
+    Private Shared Sub CollectTexts(items As IEnumerable(Of IGeoObject), texts As List(Of String), depth As Integer)
+        For Each item In items
+            Dim text = TryCast(item, CADability.GeoObject.Text), block = TryCast(item, Block)
+            If text IsNot Nothing Then texts.Add(text.TextString)
+            If block IsNot Nothing AndAlso depth < 4 AndAlso texts.Count < 5000 Then CollectTexts(Enumerable.Range(0, block.NumChildren).Select(Function(index) block.Child(index)), texts, depth + 1)
+        Next
+    End Sub
+
     Private Shared Function MidGap(item As IGeoObject, place As DPoint) As Double
         Dim line = DirectCast(item, Line)
         Dim a = Dp(line.StartPoint), b = Dp(line.EndPoint)
@@ -316,6 +367,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>Faili minevad tekstid: iga painde nurk ja raadius joone keskkoha kõrvale, paksus joonise alla.</summary>
     Private Sub AddBendTexts(target As Model, project As Project, size As Double)
         Dim notes As New List(Of (Value As String, Place As DPoint, Height As Double))
+        Dim radii As New List(Of Double)
         Dim low = Double.MaxValue, left = Double.MaxValue
         For index = 0 To target.Count - 1
             Dim box = target(index).GetBoundingBox()
@@ -324,6 +376,10 @@ Partial Friend NotInheritable Class CadWorkspace
             If Not IsBendLine(target(index)) Then Continue For
             Dim note = BendNoteOf(target(index))
             If Not note.Known Then Continue For
+            If sentTool.Radius > 0 AndAlso Not (note.Radius > 0) AndAlso Not DxfSorter.Bending.ClosedHem.IsHem(note.Angle) Then
+                note = New BendNote With {.Up = note.Up, .Angle = note.Angle, .Radius = Math.Round(sentTool.Radius, 2), .Known = True}
+            End If
+            If Not DxfSorter.Bending.ClosedHem.IsHem(note.Angle) Then radii.Add(note.Radius)
             Dim line = DirectCast(target(index), Line)
             Dim a = Dp(line.StartPoint), b = Dp(line.EndPoint)
             notes.Add((note.ToString(), a + 0.5 * (b - a) + 0.6 * size * (b - a).Unit().Left(), size))
@@ -332,7 +388,8 @@ Partial Friend NotInheritable Class CadWorkspace
         If drawnThickness > 0 Then notes.Add(("t=" & drawnThickness.ToString("0.##", CultureInfo.InvariantCulture), New DPoint(left, low - 4 * size), 1.4 * size))
         ' K-tegur, millega laotus tehti; kinnipressitud äärel (180°) alati, sest ainult siis loetakse 180° tagasi.
         Dim closed = Enumerable.Range(0, target.Count).Any(Function(index) IsBendLine(target(index)) AndAlso BendNoteOf(target(index)).Angle >= DxfSorter.Bending.ClosedHem.MinAngle)
-        If drawnNeutral > 0 OrElse closed Then notes.Add(("K=" & If(drawnNeutral > 0, drawnNeutral, DxfSorter.Bending.BentSolidStep.KFactor).ToString("0.####", CultureInfo.InvariantCulture), New DPoint(left, low - 6.5 * size), size))
+        Dim neutral = If(drawnNeutral > 0 OrElse Not (sentTool.Neutral > 0), drawnNeutral, DxfSorter.Bending.SheetPart.NeutralFor(radii, drawnThickness, sentTool.Radius, sentTool.Neutral, toolDeduction))
+        If neutral > 0 OrElse closed Then notes.Add(("K=" & If(neutral > 0, neutral, DxfSorter.Bending.BentSolidStep.KFactor).ToString("0.####", CultureInfo.InvariantCulture), New DPoint(left, low - 6.5 * size), size))
         Dim layer = project.LayerList.CreateOrFind(BendTextLayer)
         For Each entry In notes
             Dim item = CADability.GeoObject.Text.Construct()
@@ -389,6 +446,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim over = Function(p As DPoint) parts.FirstOrDefault(Function(part) part.Holds(p, PixelsToMm(6)))
             Dim place = AskSpot(prompt, Nothing, Function(p) If(over(p) Is Nothing, NoCurves, over(p).Outer))
             place.FreeSpot = True
+            place.WantsFloor = Not draftStyle
             place.Reading = Function(action) Nothing
             Yield place
             Dim target = over(place.Spot)
@@ -400,6 +458,18 @@ Partial Friend NotInheritable Class CadWorkspace
             Return
         Loop
     End Function
+
+    ' Painutusse minev fail: tööriist, mille raadiuse ja K-teguriga Joonestus sama joonise 3D-s voldiks. Ilma selleta arvaks Painutus raadiuse
+    ' paksuse järgi, valiks teise tööriista ja lahtilaotus tuleks teine kui joonisel.
+    Private sentTool As (Radius As Double, Neutral As Double)
+
+    ''' <summary>Joonise paksus ja materjal lehe omaks: tööriist, siseraadius ja mahaarvamine. Eelmise detaili jaoks trükitud raadius uuele
+    ''' joonisele ei kehti; joonise enda raadius on paindejoone juures kirjas.</summary>
+    Private Sub TakeDrawnStock()
+        If drawnThickness > 0 Then sheetThickness = drawnThickness
+        radiusTyped = False
+        Suggest()
+    End Sub
 
     Private Sub SendPart(pieces As List(Of Piece), part As DraftPart)
         Dim members As New HashSet(Of IGeoObject)(part.Members.Select(Function(index) pieces(index).Item))
@@ -427,6 +497,8 @@ Partial Friend NotInheritable Class CadWorkspace
             Directory.CreateDirectory(folder)
             Dim target = IO.Path.Combine(folder, If(openedName = "", "joonis", openedName) & ".dxf")
             exportOnly = members
+            TakeDrawnStock()
+            If toolRadius > 0 Then sentTool = (sheetRadius, sheetNeutral)
             Dim leftOut = ExportDrawing(target, True)
             Diagnostics.EventInfo("Joonestus 2D/3D: joonis edasi Painutusse", "painded " & bends.Count.ToString(CultureInfo.InvariantCulture) & "; paksus " &
                                   drawnThickness.ToString("0.##", CultureInfo.InvariantCulture) & "; abijooni välja jäetud " & leftOut.ToString(CultureInfo.InvariantCulture), target)
@@ -435,6 +507,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: joonise saatmine Painutusse", ex)
         Finally
             exportOnly = Nothing
+            sentTool = Nothing
             Cursor = Cursors.Default
         End Try
     End Sub
@@ -463,11 +536,13 @@ Partial Friend NotInheritable Class CadWorkspace
         If open > 0 AndAlso UiMessage.Show(Me, "Detaili sees on lahtisi jooni (pilu, märgistus või poolik ava), mida 3D-detailis ei ole." & Environment.NewLine & Environment.NewLine &
                                            "Kas voldin ilma nendeta?", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
         Dim left = DraftParts.Find(pieces.Select(Function(found) found.Curve).ToList()).Count - 1
-        If drawnThickness > 0 Then sheetThickness = drawnThickness
+        ' Selle paksuse tööriist: siseraadius ja mahaarvamine.
+        TakeDrawnStock()
         RaiseEvent WantsSolidStyle()
         exportOnly = members
         Try
             If Not PlateFromDrawing() Then Return
+            Report("")
         Finally
             exportOnly = Nothing
         End Try

@@ -34,10 +34,14 @@ public static class FinalCheckGate
     /// sisendi koostamise viga) – siis on <see cref="ConfirmedForCurrentInput"/> false ja kutsujate vanad hüpikud jäävad alles.</summary>
     public static FinalCheckEnsureInfo? LastEnsure { get; private set; }
 
+    /// <summary>2.7.33: kasutaja kinnitas praeguse sisendi lõppkontrolli aknas. Erineb <see cref="ConfirmedForCurrentInput"/>-ist seade
+    /// „Ära küsi … kinnitust” korral: osalise nesti küsimus Monitori faili ees jääb siis alles (kogused läheksid muidu küsimata valesti).</summary>
+    public static bool ConfirmedInWindow
+        => LastEnsure is { } last && SharedState.FinalCheck is { } state && string.Equals(state.Fingerprint, last.Fingerprint, StringComparison.Ordinal);
+
     /// <summary>Viimati kontrollitud sisend on kinnitatud (sõrmejälg = <see cref="SharedState.FinalCheck"/> oma): aken kattis senised hüpikud.</summary>
     public static bool ConfirmedForCurrentInput
-        => SharedState.Settings.SkipFinalCheckPrompt || LastEnsure is { } last && SharedState.FinalCheck is { } state
-           && string.Equals(state.Fingerprint, last.Fingerprint, StringComparison.Ordinal);
+        => SharedState.Settings.SkipFinalCheckPrompt || ConfirmedInWindow;
 
     /// <summary>Kas jätkata (true) või läks kasutaja tagasi (false). Aken avaneb poliitika järgi; Manual alati.
     /// <paramref name="owner"/> = kutsuja enda aken: lehel <c>Window.GetWindow(this)</c> (null, kui leht pole aknas – Ui.Smoke,
@@ -45,11 +49,9 @@ public static class FinalCheckGate
     /// peaaken olla avatud (Nesting.Quality), samal ajal kui leht ise on aknata – siis ei tohi modaalset akent avada.</summary>
     public static bool Ensure(Window? owner, FinalCheckTrigger trigger)
     {
-        if(SharedState.Settings.SkipFinalCheckPrompt && trigger!=FinalCheckTrigger.Manual)
-        {
-            LastEnsure=null;
-            return true;
-        }
+        // 2.7.33: „Ära küsi … kinnitust” jätab ära kinnituse, mitte vead. Varem jäi siis kogu kontroll tegemata ja puuduv materjal või paksus,
+        // kinnitamata ühik ja lahtine kontuur läksid küsimata Monitori faili (vigu vaigistada ei saa, FinalCheckPolicy.ShouldOpen).
+        bool quiet = SharedState.Settings.SkipFinalCheckPrompt && trigger != FinalCheckTrigger.Manual;
         bool headless = owner is not { IsLoaded: true };
         if (headless && TestDecision == null) { LastEnsure = null; return true; }
 
@@ -77,7 +79,9 @@ public static class FinalCheckGate
         var mode = FinalCheckInputBuilder.ModeFor(input.MachineId);
         var state = SharedState.FinalCheck;
         string fingerprint = FinestSteelCalculator.Core.Services.FinalCheck.Fingerprint(input);
-        bool open = FinalCheckPolicy.ShouldOpen(mode, input, issues, state);
+        bool open = quiet ? FinalCheckPolicy.HasErrors(issues) : FinalCheckPolicy.ShouldOpen(mode, input, issues, state);
+        if (quiet && !open && issues.Any(i => i.Level == FinalCheckLevel.Warning))
+            AppLogger.Log("FinalCheck", $"Lõppkontroll küsimata ({trigger}): hoiatused {string.Join(", ", issues.Where(i => i.Level == FinalCheckLevel.Warning).Select(i => i.Code))}");
         if (!open)
         {
             LastEnsure = new FinalCheckEnsureInfo(trigger, fingerprint, Opened: false, Continued: true, Confirmed: false);

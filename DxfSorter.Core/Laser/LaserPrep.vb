@@ -1300,11 +1300,24 @@ Namespace Laser
             If hashes.ContainsKey(hash) Then
                 Dim original = results.FirstOrDefault(Function(r) String.Equals(r.SourcePath, hashes(hash), StringComparison.OrdinalIgnoreCase))
                 Dim duplicate As New LaserDrawing With {.SourcePath = source, .DuplicateOf = hashes(hash), .Status = If(original Is Nothing, LaserStatus.Check, original.Status)}
-                duplicate.Notes.Add("Sama fail mis " & IO.Path.GetFileName(hashes(hash)) & " – ei tehtud uuesti.")
+                duplicate.Notes.Add("Sama fail mis " & IO.Path.GetFileName(ForeignDrawing.OriginalOf(hashes(hash))) & " – ei tehtud uuesti.")
                 Return duplicate
             End If
             hashes(hash) = source
             Dim drawingResult = Analyze(source)
+            ' 1.43.0: teisendatud failil (GEO, IGES, SVG, PLT) võis midagi jääda lugemata või mõõtkava olla teadmata: siis kausta "Kontrolli".
+            Dim converted = ForeignDrawing.NoteOf(source)
+            If ForeignDrawing.IsWarning(converted) Then
+                ' Teade on üks kord: detailide juures, detailita joonisel faili juures.
+                For Each part In drawingResult.Parts
+                    part.Raise(LaserStatus.Check, converted)
+                Next
+                If drawingResult.Parts.Count = 0 Then
+                    drawingResult.Raise(LaserStatus.Check, converted)
+                ElseIf drawingResult.Status < LaserStatus.Check Then
+                    drawingResult.Status = LaserStatus.Check
+                End If
+            End If
             For Each part In drawingResult.Parts
                 If part.Status = LaserStatus.Rejected Then Continue For
                 ' Roostevaba alamkausta "a", alumiinium alamkausta "al" (MaterialFolders); must teras põhikausta.
@@ -1356,7 +1369,7 @@ Namespace Laser
             Dim sb As New StringBuilder()
             sb.AppendLine("Fail;Detail;Olek;Mõõtkava;Kontroll;Paksus;Materjal;Kogus;Laius;Kõrgus;Avasid;Väljund;Märkused")
             For Each d In results
-                Dim fileName = IO.Path.GetFileName(d.SourcePath)
+                Dim fileName = IO.Path.GetFileName(ForeignDrawing.OriginalOf(d.SourcePath))
                 Dim ignored = If(d.Ignored.Count = 0, "", "Kõrvale: " & String.Join(", ", d.Ignored.Select(Function(kv) kv.Key & " " & kv.Value.ToString(CultureInfo.InvariantCulture))))
                 If d.Parts.Count = 0 Then
                     sb.AppendLine(String.Join(";", {Csv(fileName), "", Csv(StatusText(d.Status)), "", "", "", "", "", "", "", "", "", Csv(String.Join(" ", d.Notes.Concat({ignored}).Where(Function(x) x <> "")))}))

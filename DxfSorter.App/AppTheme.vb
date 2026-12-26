@@ -8,7 +8,7 @@ Friend Module AppTheme
     ''' <summary>1.19.0 (kasutaja 23.12.2026: "alati uuenda ka siin, mis versioonini on jõutud ja kuupäev"): praegune versioon ja selle
     ''' kuupäev Help-akna jaoks, kujul versioon|kuupäev. UUENDA IGA VERSIOONIGA koos vbproj-i Version-iga. Kui siinne versioon ei
     ''' ole programmi oma, näitab Help ainult versiooni (vana kuupäeva ei näidata).</summary>
-    Friend Const VersionStamp As String = "1.41.0|25.12.2026"
+    Friend Const VersionStamp As String = "1.44.0|26.12.2026"
     ''' <summary>Esimene versioon (kasutaja 23.12.2026: "algus on esimene versioon 0.1, jaanuar").</summary>
     Friend Const FirstVersionText As String = "0.1 – jaanuar 2026"
 
@@ -499,6 +499,38 @@ Friend Module AppTheme
         End If
     End Sub
 
+    <DllImport("uxtheme.dll", CharSet:=CharSet.Unicode)>
+    Private Function SetWindowTheme(window As IntPtr, appName As String, idList As String) As Integer
+    End Function
+
+    ' Tume vaade: kerimisribad tumedaks (süsteemi enda tume ribakujundus; kus seda ei ole, jääb senine riba). 1.44.0.
+    Private Sub DarkBars(control As Control)
+        If TypeOf control Is Form OrElse Not (TypeOf control Is ScrollableControl OrElse TypeOf control Is ListView OrElse TypeOf control Is TreeView OrElse TypeOf control Is ListBox OrElse
+                TypeOf control Is TextBoxBase OrElse TypeOf control Is ScrollBar) Then Return
+        Dim paint As EventHandler = Sub() SetWindowTheme(control.Handle, "DarkMode_Explorer", Nothing)
+        If control.IsHandleCreated Then paint(control, EventArgs.Empty)
+        AddHandler control.HandleCreated, paint
+    End Sub
+
+    ' Tume vaade: süsteem joonistab keelatud nupu teksti tumehallina, tumedal nupul ei olnud seda lugeda (1.44.0).
+    Private Sub PaintOffText(sender As Object, e As PaintEventArgs)
+        Dim button = DirectCast(sender, Button)
+        If button.Enabled OrElse button.Text = "" OrElse button.Image IsNot Nothing Then Return
+        Dim room = Rectangle.Inflate(button.ClientRectangle, -2, -2)
+        Using back As New SolidBrush(button.BackColor)
+            e.Graphics.FillRectangle(back, room)
+        End Using
+        Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.WordBreak Or TextFormatFlags.HidePrefix
+        Select Case button.TextAlign
+            Case ContentAlignment.TopLeft, ContentAlignment.MiddleLeft, ContentAlignment.BottomLeft : flags = flags Or TextFormatFlags.Left
+            Case ContentAlignment.TopRight, ContentAlignment.MiddleRight, ContentAlignment.BottomRight : flags = flags Or TextFormatFlags.Right
+            Case Else : flags = flags Or TextFormatFlags.HorizontalCenter
+        End Select
+        Dim inner As New Rectangle(button.Padding.Left, button.Padding.Top, button.ClientSize.Width - button.Padding.Horizontal, button.ClientSize.Height - button.Padding.Vertical)
+        Dim ink = Color.FromArgb((3 * Muted.R + button.BackColor.R) \ 4, (3 * Muted.G + button.BackColor.G) \ 4, (3 * Muted.B + button.BackColor.B) \ 4)
+        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, inner, ink, flags)
+    End Sub
+
     ' Õhuke eraldusjoon (nt päise all); värv tuleb teemast.
     Public Function Separator(Optional edge As DockStyle = DockStyle.Top) As Control
         Return New Panel With {.Dock = edge, .Height = 1, .BackColor = Border, .Tag = "separator"}
@@ -528,6 +560,7 @@ Friend Module AppTheme
             If control.GetType().Name.EndsWith("Canvas", StringComparison.Ordinal) Then control.BackColor = Color.White
             If IsLight(control.BackColor) Then control.ForeColor = If(role = "muted", Color.FromArgb(70, 91, 111), Ink)
         End If
+        If Dark Then DarkBars(control)
         If TypeOf control Is Button Then
             Dim button = DirectCast(control, Button)
             button.FlatStyle = FlatStyle.Flat
@@ -538,6 +571,7 @@ Friend Module AppTheme
             button.MinimumSize = New Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, If(role = "compact", If(CompactScreen, 28, 31), If(CompactScreen, 33, 38))))
             button.Cursor = Cursors.Hand
             button.UseVisualStyleBackColor = False
+            If Dark Then AddHandler button.Paint, AddressOf PaintOffText
             ' Fookuse tähis klaviatuuriga liikumiseks: sinine (põhinupul tume) raam, kui nupp on fookuses.
             AddHandler button.Enter, Sub()
                                          button.FlatAppearance.BorderColor = If(role = "workspace-tab", Color.FromArgb(132, 213, 230), Accent)

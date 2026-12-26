@@ -20,7 +20,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -39,12 +39,12 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.1570C8}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.1264B3}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -61,7 +61,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E2E8F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="14"/>
         </Style>
     </Page.Resources>
@@ -148,30 +148,30 @@
             <!-- Üldine hinnakujundus -->
             <Border Grid.Column="2" Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Text="ÜLDINE HINNAKUJUNDUS" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="10"
+                    <TextBlock Text="Üldine hinnakujundus" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13"
                                FontWeight="SemiBold" Margin="0,0,0,12"/>
 
                     <TextBlock Text="Kasumi marginaal %" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                     <TextBox x:Name="TxtMarginPct" Height="32" Margin="0,0,0,10" FontSize="12.5"
-                             Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                             Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                              TextChanged="OnSettingsChanged"
                              ToolTip="Lisatakse üldkuludega korrigeeritud netohinnale."/>
 
                     <TextBlock Text="Üldkulud %" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                     <TextBox x:Name="TxtOverheadPct" Height="32" Margin="0,0,0,10" FontSize="12.5"
-                             Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                             Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                              TextChanged="OnSettingsChanged"
                              ToolTip="Lisatakse materjali+lõikamise netokulule enne marginaali."/>
 
                     <TextBlock Text="Miinimumhind detaili kohta €" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                     <TextBox x:Name="TxtMinPrice" Height="32" Margin="0,0,0,10" FontSize="12.5"
-                             Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                             Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                              TextChanged="OnSettingsChanged"
                              ToolTip="Ühikuhind ei lange kunagi sellest väiksemaks."/>
 
                     <TextBlock Text="Jäägi kulutegur (osa materjali hinnast)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                     <TextBox x:Name="TxtRemnantFactor" Height="32" Margin="0,0,0,4" FontSize="12.5"
-                             Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                             Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                              TextChanged="OnSettingsChanged"
                              ToolTip="Nt 0,01 = 1% materjali kulust lisatakse lõikejäägi katteks."/>
 

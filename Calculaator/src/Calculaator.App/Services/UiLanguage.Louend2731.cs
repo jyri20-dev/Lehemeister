@@ -8,8 +8,8 @@ public static partial class UiLanguage
 {
     private static readonly Dictionary<string, string> English2731Louend = new(StringComparer.Ordinal)
     {
-        ["LEHE FORMAADID"] = "SHEET FORMATS",
-        ["PAIGUTUSED"] = "LAYOUTS",
+        ["Lehe formaadid"] = "Sheet formats",
+        ["Paigutused"] = "Layouts",
         ["Klõps: sobita vaatesse. Ctrl + hiireratas: suum."] = "Click: fit to view. Ctrl + mouse wheel: zoom.",
         ["Paigutatud / vajalik kogus (kõigil lehtedel)"] = "Placed / required quantity (on all sheets)",
     };

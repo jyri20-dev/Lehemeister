@@ -127,13 +127,15 @@ Namespace StepImport
             Return value.ToString("0.##", CultureInfo.InvariantCulture)
         End Function
 
-        Public Shared Function Load(fileName As String) As SheetMetalModel
-            Dim model = FromStep(StepFile.Load(fileName))
+        ''' <summary>corners: joonisest tehtud mudeli kirjeldus (BentSolidStep.Write). Põhipind on siis joonise pealmine pool, nii et lahtilaotus on
+        ''' sama pidi kui joonis (1.43.0: enne otsustas selle pindade suurus ja lahtilaotus võis tulla peegelpildis, nooled vastupidi).</summary>
+        Public Shared Function Load(fileName As String, Optional corners As Bending.BentSolidReport = Nothing) As SheetMetalModel
+            Dim model = FromStep(StepFile.Load(fileName), corners)
             If model.Name.Length = 0 OrElse model.Name = "NONE" Then model.Name = IO.Path.GetFileNameWithoutExtension(fileName)
             Return model
         End Function
 
-        Public Shared Function FromStep(source As StepFile) As SheetMetalModel
+        Public Shared Function FromStep(source As StepFile, Optional corners As Bending.BentSolidReport = Nothing) As SheetMetalModel
             Dim reader As New BrepReader(source)
             Dim solids As List(Of BrepSolid)
             Try
@@ -143,7 +145,7 @@ Namespace StepImport
             End Try
             If solids.Count = 0 Then Throw New SheetMetalException(SheetMetalFailure.NotSingleSolid, "STEP-failis ei ole tahket keha (MANIFOLD_SOLID_BREP). Pinnamudelit ei saa lahti laotada.")
             If solids.Count > 1 Then Throw New SheetMetalException(SheetMetalFailure.NotSingleSolid, "STEP-failis on " & solids.Count.ToString(CultureInfo.InvariantCulture) & " keha (koost). Salvesta iga lehtdetail eraldi STEP-failiks.")
-            Dim model = FromSolid(solids(0))
+            Dim model = FromSolid(solids(0), corners)
             model.Warnings.AddRange(reader.Warnings.Take(5))
             Return model
         End Function
@@ -231,14 +233,20 @@ Namespace StepImport
             Return False
         End Function
 
+        ' Kas tasapind on joonise pealmine pool (samal tasandil ja sama suunaga kui BentSolidReport.TopPoint/TopNormal).
+        Private Shared Function IsDrawingTop(face As BrepFace, corners As Bending.BentSolidReport) As Boolean
+            If face.Kind <> SurfaceKind.Plane OrElse corners.TopNormal.Length < 0.5 OrElse face.PlaneNormal.Dot(corners.TopNormal) < 0.9999 Then Return False
+            Return Math.Abs((face.Frame.Origin - corners.TopPoint).Dot(corners.TopNormal)) < 0.01
+        End Function
+
         Private Shared Function SameCylinder(a As BrepFace, b As BrepFace) As Boolean
             If Math.Abs(a.Radius - b.Radius) > 0.01 OrElse a.SameSense <> b.SameSense OrElse Math.Abs(a.Frame.Z.Dot(b.Frame.Z)) < 0.999999 Then Return False
             Dim d = b.Frame.Origin - a.Frame.Origin
             Return (d - a.Frame.Z * d.Dot(a.Frame.Z)).Length < 0.01
         End Function
 
-        Public Shared Function FromSolid(solid As BrepSolid) As SheetMetalModel
-            Dim model As New SheetMetalModel With {.Solid = solid, .Name = solid.Name}
+        Public Shared Function FromSolid(solid As BrepSolid, Optional corners As Bending.BentSolidReport = Nothing) As SheetMetalModel
+            Dim model As New SheetMetalModel With {.Solid = solid, .Name = solid.Name, .Corners = corners}
             Dim smooth As New Dictionary(Of BrepEdge, Boolean)
             Dim planes = solid.Faces.Where(Function(f) f.Kind = SurfaceKind.Plane).Select(Function(f) (Face:=f, Area:=f.ApproxArea())).OrderByDescending(Function(x) x.Area).ToList()
             If planes.Count < 2 Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Kehal ei ole tasapinnalisi ääri; lehtmetalldetaili ei tuvastatud.")
@@ -254,7 +262,7 @@ Namespace StepImport
                 ' Lehe pinnad peavad olema servadest suuremad: seeme vähemalt paksuse laiune.
                 If candidate.Area < t * t Then Continue For
                 ' Terava sisenurgaga (r = 0) detailil on painde silindrid ainult välispoolel: baaspinnaks rohkemate tahkudega pool.
-                If b.Count > a.Count Then
+                If b.Count > a.Count OrElse (b.Count = a.Count AndAlso corners IsNot Nothing AndAlso b.Any(Function(f) IsDrawingTop(f, corners))) Then
                     skinA = b : skinB = a
                 Else
                     skinA = a : skinB = b

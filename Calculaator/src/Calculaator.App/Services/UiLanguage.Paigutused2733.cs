@@ -9,7 +9,7 @@ public static partial class UiLanguage
     private static readonly Dictionary<string, string> English2733Paigutused = new(StringComparer.Ordinal)
     {
         ["Paigutused"] = "Layouts",
-        ["DETAILIDE NIMEKIRJA VAADE"] = "PARTS LIST VIEW",
+        ["Detailide nimekirja vaade"] = "Parts list view",
         ["Vali, kuidas vasakul olev detailide nimekiri partiisid ja detaile kuvab. Eelvaade näitab sama nimekirja mõlemas vaates; valik salvestub automaatselt ja nimekiri muutub kohe pärast salvestamist."] =
             "Choose how the parts list on the left shows the batches and parts. The preview shows the same list in both views; the choice is saved automatically and the list changes as soon as it is saved.",
         ["Partiid (pink · materjal) on päistena, detailid nende all. Nool päise ees peidab või näitab partii detailid; täpp näitab nestingu olekut."] =

@@ -104,5 +104,7 @@ internal sealed class DxfPath
     public bool Closed { get; set; }
     public string Layer { get; set; } = "0";
     public string Kind { get; set; } = "";
+    /// <summary>2.7.33: the entity is drawn with a dashed, hidden or centre linetype (bend line, hidden edge), see <see cref="DxfLinetypePolicy"/>.</summary>
+    public bool Dashed { get; set; }
     public IReadOnlyList<string> SourceObjectIds { get; set; } = Array.Empty<string>();
 }

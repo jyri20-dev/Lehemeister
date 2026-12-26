@@ -44,6 +44,7 @@ End Class
 
 Friend NotInheritable Class RibbonTab
     Public Caption As String
+    Public Name As String
     Public Mode As String
     Public Shown As Boolean = True
     ''' <summary>Töösakk: see avaneb režiimi vahetamisel esimesena.</summary>
@@ -94,7 +95,7 @@ Friend NotInheritable Class CadRibbon
     End Property
 
     Friend Sub AddTab(caption As String, Optional mode As String = "", Optional home As Boolean = False, Optional accent As Boolean = False)
-        currentTab = New RibbonTab With {.Caption = DxfSorter.UiText.Translate(caption), .Mode = mode, .Home = home, .Accent = accent}
+        currentTab = New RibbonTab With {.Caption = DxfSorter.UiText.Translate(caption), .Name = caption, .Mode = mode, .Home = home, .Accent = accent}
         tabs.Add(currentTab)
         currentGroup = Nothing
     End Sub
@@ -148,6 +149,26 @@ Friend NotInheritable Class CadRibbon
             Return activeTab IsNot Nothing AndAlso activeTab.Mode <> "" AndAlso Not activeTab.Home
         End Get
     End Property
+
+    ''' <summary>Kohe hakkab käsk: pooleli olev väli paneelil tuleb enne arvesse võtta. Cancel: väli on vigane, käsk ei alga.</summary>
+    Public Event Pressing(e As System.ComponentModel.CancelEventArgs)
+
+    ''' <summary>Avatud saki nimi nii, nagu see koodis on (tõlkimata).</summary>
+    Friend ReadOnly Property OpenTab As String
+        Get
+            Return If(activeTab?.Name, "")
+        End Get
+    End Property
+
+    ''' <summary>Avab saki nime järgi (kui see praeguses režiimis on).</summary>
+    Friend Sub Open(name As String)
+        Dim page = tabs.FirstOrDefault(Function(t) t.Shown AndAlso t.Name = name)
+        If page Is Nothing OrElse page Is activeTab Then Return
+        activeTab = page
+        hoverItem = Nothing
+        Invalidate()
+        RaiseEvent TabChanged()
+    End Sub
 
     ''' <summary>Paremklõps nupul (vasaku tööriistariba kohandamiseks).</summary>
     Public Event ItemRightClicked(item As RibbonItem, place As Point)
@@ -563,6 +584,9 @@ Friend NotInheritable Class CadRibbon
 
     Friend Sub Press(item As RibbonItem)
         If item.Run Is Nothing Then Return
+        Dim ask As New System.ComponentModel.CancelEventArgs()
+        RaiseEvent Pressing(ask)
+        If ask.Cancel Then Return
         runningItem = If(item.Sticky, item, Nothing)
         Invalidate()
         RaiseEvent RunningChanged()

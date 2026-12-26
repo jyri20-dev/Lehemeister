@@ -95,6 +95,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Public Property Triangles As Integer()
         Public Property Colour As Color
         Public Property Patch As FoldedSheet.Patch
+        ''' <summary>1.43.0: toru pinnatükk.</summary>
+        Public Property Tube As TubePatch
         Public Property Face As Face
     End Class
 
@@ -151,7 +153,8 @@ Partial Friend NotInheritable Class CadWorkspace
             If points Is Nothing OrElse triples Is Nothing Then Continue For
             Dim surface = face.Surface
             Dim own = If(face.ColorDef, TryCast(item, CADability.Attribute.IColorDef)?.ColorDef)
-            Dim shade = If(own Is Nothing OrElse own.Color.ToArgb() = plain.ToArgb(), PlainColour, own.Color)
+            ' Värvita STEP-failis annab CADability kehale oma vaikimisi punase ("Standard"): see ei ole detaili värv.
+            Dim shade = If(own Is Nothing OrElse own.Color.ToArgb() = plain.ToArgb() OrElse (own.Name = "Standard" AndAlso own.Color.ToArgb() = Color.Red.ToArgb()), PlainColour, own.Color)
             result.Pieces.Add(New ScenePiece With {.Face = face, .Colour = shade, .Points = points, .Normals = uv.Select(Function(p) surface.GetNormal(p)).ToArray(), .Triangles = triples})
         Next
         For Each edge In edges
@@ -173,6 +176,8 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim sheet = SheetOf(item)
             If sheet IsNot Nothing Then
                 known = SceneOfFold(sheet.Shown)
+            ElseIf TubeOf(item) IsNot Nothing Then
+                known = SceneOfTube(TubeOf(item).Tube, TubeOf(item).Mesh)
             ElseIf TypeOf item Is Solid Then
                 Dim shells = DirectCast(item, Solid).Shells
                 known = SceneOfFaces(item, shells.SelectMany(Function(shell) shell.Faces), shells.SelectMany(Function(shell) shell.Edges))
@@ -417,6 +422,19 @@ Partial Friend NotInheritable Class CadWorkspace
                 PaintPath(line.Points)
             Next
         Next
+        ' Lahti laotatud detailil on paindejooned: roheline üles, sinine alla (nagu 2D joonisel), mõlemal pool lehte.
+        Gl.glLineWidth(CSng(2.0 * ratio))
+        For Each item In items.Where(Function(one) one IsNot sceneGhostOf OrElse sceneGhost Is Nothing)
+            Dim sheet = SheetOf(item)
+            If sheet?.Spread Is Nothing OrElse sheet.Folds Is Nothing Then Continue For
+            Dim flat = SceneOf(item).Box
+            For Each fold In sheet.Folds
+                Gl.Ink(If(fold.Up, Color.FromArgb(0, 130, 50), Color.FromArgb(20, 90, 200)))
+                For Each z In {flat.Zmin - 0.02, flat.Zmax + 0.02}
+                    PaintPath({New GeoPoint(fold.X1, fold.Y1, z), New GeoPoint(fold.X2, fold.Y2, z)})
+                Next
+            Next
+        Next
         Gl.glLineWidth(1.0F)
         Gl.glDepthFunc(Gl.Less)
         ' Ülejäänud objektid (eskiisi jooned, tekstid) joonistab CADability samas ruumis.
@@ -537,6 +555,8 @@ Partial Friend NotInheritable Class CadWorkspace
         ''' <summary>Kaugus piki vaatekiirt.</summary>
         Public Depth As Double
         Public Sheet As SheetBody
+        ''' <summary>1.43.0: toru, millele see pinnatükk kuulub.</summary>
+        Public Tube As TubeBody
 
         ''' <summary>Koht lehe lahtilaotuses (seina pinnal või küljel).</summary>
         Public ReadOnly Property Flat As DPoint
@@ -587,7 +607,7 @@ Partial Friend NotInheritable Class CadWorkspace
             For Each piece In body.Pieces
                 Dim depth As Double
                 If RayHit(piece, from, along, depth) AndAlso (Not best.Found OrElse depth < best.Depth) Then
-                    best = New SceneHit With {.Found = True, .Item = item, .Piece = piece, .Depth = depth, .Place = from + depth * along, .Sheet = sheet}
+                    best = New SceneHit With {.Found = True, .Item = item, .Piece = piece, .Depth = depth, .Place = from + depth * along, .Sheet = sheet, .Tube = TubeOf(item)}
                 End If
                 If Not rims OrElse piece.Patch Is Nothing OrElse piece.Patch.Side Is Nothing Then Continue For
                 Dim side = piece.Patch.Side, wall = sheet.Shown.Walls(side.WallIndex), t = sheet.Shown.Thickness

@@ -19,6 +19,7 @@
         </Style>
         <Style x:Key="SettingsNavButtonStyle" TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
             <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
         <Style x:Key="SettingsNavButtonActiveStyle" TargetType="Button" BasedOn="{StaticResource NavButtonActiveStyle}">
             <Setter Property="Padding" Value="12,6"/>
@@ -34,7 +35,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
@@ -66,7 +67,7 @@
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="{x:Type ToggleButton}">
                                         <Border Background="{DynamicResource Theme.Named.Panel2Brush}"
-                                                BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="4">
+                                                BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="0">
                                             <TextBlock Text="▾" Foreground="{DynamicResource Theme.Named.MutedBrush}"
                                                        HorizontalAlignment="Right" VerticalAlignment="Center"
                                                        Margin="0,0,8,0" FontSize="11"/>
@@ -87,7 +88,7 @@
                                    AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
                                 <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320"
                                         Background="{DynamicResource Theme.Named.PanelBrush}"
-                                        BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="4">
+                                        BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="0">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <ItemsPresenter/>
                                     </ScrollViewer>
@@ -140,7 +141,7 @@
 
                 <!-- Akna pealkiri nimetab programmi juba: brändinime asemel on menüü; firma logo (Seaded) jääb menüü ette. -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border x:Name="BrandBadge" Width="30" Height="30" CornerRadius="4" Margin="0,0,6,0" Visibility="Collapsed"
+                    <Border x:Name="BrandBadge" Width="30" Height="30" CornerRadius="0" Margin="0,0,6,0" Visibility="Collapsed"
                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1">
                         <Image x:Name="BrandLogo" Stretch="Uniform" Visibility="Collapsed" Margin="2"/>
                     </Border>
@@ -148,7 +149,9 @@
                         <MenuItem Header="_Fail">
                             <MenuItem Header="_Uus projekt" InputGestureText="Ctrl+N" Click="MenuNew_Click"/>
                             <MenuItem Header="_Ava projekt..." InputGestureText="Ctrl+O" Click="MenuOpen_Click"/>
-                            <MenuItem Header="_Salvesta projekt (koos nestinguga)..." InputGestureText="Ctrl+S" Click="MenuSave_Click"/>
+                            <MenuItem Header="_Salvesta projekt (koos nestinguga)" InputGestureText="Ctrl+S" Click="MenuSave_Click"/>
+                            <MenuItem x:Name="MenuSaveAs" Header="Salvesta uue nimega…" Click="MenuSave_Click"/>
+                            <MenuItem Header="Taasta salvestamata töö…" Click="MenuRestoreWork_Click"/>
                             <!-- Ühised tööd serveris: nähtav ainult serverirežiimis (MainWindow.SharedJobs.cs InitSharedJobs) -->
                             <Separator x:Name="SharedJobsSeparator" Visibility="Collapsed"/>
                             <MenuItem x:Name="MenuSharedJobs" Header="Ühised tööd serveris…" InputGestureText="Ctrl+Shift+O" Click="MenuSharedJobs_Click" Visibility="Collapsed"/>
@@ -317,7 +320,7 @@
                 <DockPanel LastChildFill="True">
                     <Border x:Name="DbStatusPanel" DockPanel.Dock="Bottom" Padding="14,8" BorderBrush="{DynamicResource Theme.BorderBrush.EDF1F7}" BorderThickness="0,1,0,0">
                         <StackPanel>
-                            <TextBlock Text="ANDMEBAAS" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9" FontWeight="SemiBold"/>
+                            <TextBlock Text="Andmebaas" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13" FontWeight="SemiBold"/>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                 <Ellipse Width="7" Height="7" Fill="{DynamicResource Theme.Background.16A34A}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtDbStatus" Text="Ühendatud" Foreground="{DynamicResource Theme.Foreground.16A34A}" FontSize="11" TextTrimming="CharacterEllipsis"
@@ -330,25 +333,30 @@
                         <DockPanel x:Name="ProductionNav" LastChildFill="True">
                             <!-- Partiid: Jüri 08.11 (kiri v2) detailide nimekirjas (hübriidvaates päistena, MainWindow.PartsList.cs). -->
                             <!-- Lohistamise ala (kiri p 1.2): failid siia → impordiaken (töökava, materjal, gaas). Klõps = failivalik. -->
-                            <Border x:Name="DropZone" DockPanel.Dock="Top" Margin="10,10,10,6" Padding="8,10" CornerRadius="6" BorderThickness="1.5"
+                            <Border x:Name="DropZone" DockPanel.Dock="Top" Margin="10,10,10,6" BorderThickness="0"
                                     AllowDrop="True" DragEnter="DropZone_DragOver" DragOver="DropZone_DragOver" DragLeave="DropZone_DragLeave" Drop="DropZone_Drop"
                                     MouseLeftButtonUp="DropZone_Click" Cursor="Hand"
-                                    BorderBrush="{DynamicResource Theme.BorderBrush.88B8E8}" Background="{DynamicResource Theme.Background.F0F7FF}"
+                                    BorderBrush="{DynamicResource Theme.Named.MutedBrush}" Background="{DynamicResource Theme.Named.Panel2Brush}"
                                     ToolTip="Lohista DXF/DWG/STEP failid siia või klõpsa failide valimiseks.">
-                                <StackPanel HorizontalAlignment="Center">
+                                <Grid>
+                                <!-- Katkendlik raam nagu Lehemeistri lohistamisaladel; värv tuleb DropZone.BorderBrush'ist (lohistamisel rõhuvärv). -->
+                                <Rectangle RadiusX="4" RadiusY="4" StrokeThickness="1.2" StrokeDashArray="4,2" SnapsToDevicePixels="True"
+                                           Stroke="{Binding BorderBrush, ElementName=DropZone}"/>
+                                <StackPanel HorizontalAlignment="Center" Margin="8,10">
                                     <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource Theme.Foreground.145EAA}"/>
+                                               Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                                     <TextBlock x:Name="TxtDropZone" Text="Lohista failid või kaustad siia" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource Theme.Foreground.145EAA}" Margin="0,2,0,0"/>
-                                    <TextBlock Text="DXF · DWG · STEP · BOX · koguste tabel" FontSize="10" HorizontalAlignment="Center" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+                                               Foreground="{DynamicResource Theme.Named.TextBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="DXF · DWG · STEP · BOX · koguste tabel" FontSize="11" HorizontalAlignment="Center" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                     <!-- Jüri 27.10: valik, kas failid või kaust (paksuse kaustad → partiid paksuste kaupa). -->
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                        <Button x:Name="BtnPickFiles" Content="Failid…" Height="22" Padding="8,0" FontSize="10.5" Click="BtnPickFiles_Click"
+                                        <Button x:Name="BtnPickFiles" Content="Failid…" Height="22" Padding="8,0" FontSize="11" Click="BtnPickFiles_Click"
                                                 ToolTip="Vali DXF/DWG/STEP/BOX failid (impordiaken: töökava, materjal, lehed, kogused)."/>
-                                        <Button x:Name="BtnPickFolder" Content="Kaust…" Height="22" Padding="8,0" FontSize="10.5" Margin="6,0,0,0" Click="BtnPickFolder_Click"
+                                        <Button x:Name="BtnPickFolder" Content="Kaust…" Height="22" Padding="8,0" FontSize="11" Margin="6,0,0,0" Click="BtnPickFolder_Click"
                                                 ToolTip="Vali kaust. Paksuse kaustad (3mm, 5 mm, S355 8mm, korrastaja väljund) lähevad igaüks oma partiisse; tavaline kaust impordib kõik selle failid."/>
                                     </StackPanel>
                                 </StackPanel>
+                                </Grid>
                             </Border>
 
                             <!-- Kogused (kiri p 2.1.4.1): kogus valitud detailidele (või kõigile), komplektid korrutavad kõik. -->
@@ -359,23 +367,23 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Kogus" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource Theme.Foreground.B45309}"/>
+                                <TextBlock Text="Kogus" VerticalAlignment="Center" FontSize="12" Margin="0,0,6,0"
+                                           Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                                 <TextBox x:Name="TxtWsQuantity" Grid.Column="1" Height="26" FontSize="12" Margin="0,0,8,0" VerticalContentAlignment="Center"
                                          KeyDown="TxtWsQuantity_KeyDown"
                                          ToolTip="Kogus valitud detailidele (Ctrl/Shift + klõps valib mitu). Enter rakendab; valikuta rakendatakse kõigile."/>
-                                <TextBlock Grid.Column="2" Text="Komplektid" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource Theme.Foreground.0F766E}"/>
+                                <TextBlock Grid.Column="2" Text="Komplektid" VerticalAlignment="Center" FontSize="12" Margin="0,0,6,0"
+                                           Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                                 <TextBox x:Name="TxtWsSets" Grid.Column="3" Height="26" FontSize="12" Text="1" VerticalContentAlignment="Center"
                                          KeyDown="TxtWsSets_KeyDown" LostKeyboardFocus="TxtWsSets_LostKeyboardFocus"
                                          ToolTip="Komplektide arv korrutab kõigi detailide kogused (algsest kogusest). Enter rakendab."/>
                             </Grid>
 
                             <DockPanel DockPanel.Dock="Top" Margin="12,2,12,4" LastChildFill="False">
-                                <TextBlock Text="DETAILID" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtPartsSummary" DockPanel.Dock="Right" FontSize="10" Foreground="{DynamicResource Theme.Named.MutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="Detailid" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtPartsSummary" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Theme.Named.MutedBrush}" VerticalAlignment="Center"/>
                                 <!-- Kogused tabelist (Jüri 27.10): Excel/CSV nimede ja kogustega; sama tabel võib ka lohistusalale kukkuda. -->
-                                <Button x:Name="BtnQuantityTable" DockPanel.Dock="Right" Content="Kogused tabelist…" Click="BtnQuantityTable_Click" Height="20" Padding="6,0" FontSize="10" Margin="0,0,8,0"
+                                <Button x:Name="BtnQuantityTable" DockPanel.Dock="Right" Content="Kogused tabelist…" Click="BtnQuantityTable_Click" Height="20" Padding="6,0" FontSize="11" Margin="0,0,8,0"
                                         ToolTip="Lae Excel (.xlsx) või CSV/TXT, kus on jooniste nimed ja kogused: programm sobitab nimed laaditud detailidega ja täidab kogused (eelvaade enne rakendamist). Sama faili võib lohistada ka lohistusalale."/>
                             </DockPanel>
 
@@ -397,7 +405,7 @@
                                          avab pingi/materjali muutmise akna, parem klõps partii menüü; Ctrl+Shift+klõps pingil/materjalil valib detailid.
                                          Päist ei valita (MainWindow.PartsList.cs). Täpp = nestingu olek nagu endisel vahekaardil. -->
                                     <DataTemplate DataType="{x:Type local:PartGroupNode}">
-                                        <Border Padding="0,3,4,3" Margin="-2,4,0,1" CornerRadius="4" BorderThickness="0,0,0,2" ToolTip="{Binding ToolTip}">
+                                        <Border Padding="0,3,4,3" Margin="-2,4,0,1" CornerRadius="0" BorderThickness="0,0,0,2" ToolTip="{Binding ToolTip}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource Theme.Named.RowAltBrush}"/>
@@ -407,7 +415,7 @@
                                                         <DataTrigger Binding="{Binding IsActive}" Value="True">
                                                             <Setter Property="Background" Value="{DynamicResource Theme.Named.AccentLightBrush}"/>
                                                             <Setter Property="BorderBrush" Value="{DynamicResource Theme.Named.AccentBrush}"/>
-                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Theme.AccentTextBrush}"/>
+                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -423,7 +431,7 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}" Width="16" Height="16" Padding="0" BorderThickness="0"
-                                                              Background="Transparent" Content="{Binding ExpandGlyph}" FontSize="10" Focusable="False"
+                                                              Background="Transparent" Content="{Binding ExpandGlyph}" FontSize="11" Focusable="False"
                                                               Foreground="{DynamicResource Theme.Named.MutedBrush}" ToolTip="Peida / näita partii detailid"/>
                                                 <Ellipse Grid.Column="1" Width="7" Height="7" Margin="2,0,6,0" VerticalAlignment="Center">
                                                     <Ellipse.Style>
@@ -449,7 +457,7 @@
                                                 <TextBlock Grid.Column="4" Text=" · " FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                                 <TextBlock Grid.Column="5" Tag="PartsCell.Material" Text="{Binding MaterialText}" FontSize="12" FontWeight="SemiBold"
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="6" Text="{Binding CountText}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                <TextBlock Grid.Column="6" Text="{Binding CountText}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
                                                            Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                             </Grid>
                                         </Border>
@@ -465,7 +473,7 @@
                                                     <ColumnDefinition Width="54"/>
                                                 </Grid.ColumnDefinitions>
                                                 <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}" Width="16" Height="16" Padding="0" BorderThickness="0"
-                                                              Background="Transparent" Content="{Binding ExpandGlyph}" FontSize="9" Focusable="False"
+                                                              Background="Transparent" Content="{Binding ExpandGlyph}" FontSize="10.5" Focusable="False"
                                                               Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                                 <!-- Värvitäpp = detaili värv nestingus (sama pintsel, NestPage.GetPartBrush). -->
                                                 <Ellipse Grid.Column="1" Width="9" Height="9" Fill="{Binding ColorBrush}" VerticalAlignment="Center" ToolTip="Detaili värv nestingus"/>
@@ -486,7 +494,7 @@
                                                 </TextBlock>
                                                 <!-- 27.10 disain: paigutatud/kokku nestingus (endisest detailisalvest); punane, kui kõiki pole paigutatud.
                                                      Peidus, kuni paigutust pole. Rea saab lohistada lõuendile; parem klõps: „Lisa aktiivsele lehele”. -->
-                                                <TextBlock Grid.Column="3" Text="{Binding PlacedText}" Visibility="{Binding PlacedVisibility}" FontSize="10"
+                                                <TextBlock Grid.Column="3" Text="{Binding PlacedText}" Visibility="{Binding PlacedVisibility}" FontSize="11"
                                                            VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Paigutatud / vajalik kogus (kõigil lehtedel)">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -506,7 +514,7 @@
                                             <!-- Jüri 08.11 (kiri v2) „Nagu TruTops” vaade: partii pink ja materjal real. Ctrl+Shift+klõps materjalil valib kõik sama
                                                  materjaliga detailid, pingil kõik sama pingi ja sama materjaliga detailid; parem klõps: „Muuda materjali… / Muuda pinki…”. -->
                                             <StackPanel Orientation="Horizontal" Margin="32,1,0,1" Visibility="{Binding BatchCellsVisibility}">
-                                                <Border Tag="PartsCell.Machine" Padding="5,0" CornerRadius="3" Margin="0,0,4,0"
+                                                <Border Tag="PartsCell.Machine" Padding="5,0" CornerRadius="0" Margin="0,0,4,0"
                                                         ToolTip="Pink (partii masin). Ctrl+Shift+klõps: vali kõik sama pingi ja sama materjaliga detailid. Parem klõps: Muuda pinki…">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
@@ -518,11 +526,11 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <TextBlock Text="{Binding MachineText}" FontSize="10.5" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
+                                                    <TextBlock Text="{Binding MachineText}" FontSize="11" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
                                                 </Border>
-                                                <Border Tag="PartsCell.Material" Padding="5,0" CornerRadius="3" Background="{DynamicResource Theme.Named.RowAltBrush}"
+                                                <Border Tag="PartsCell.Material" Padding="5,0" CornerRadius="0" Background="{DynamicResource Theme.Named.RowAltBrush}"
                                                         ToolTip="Materjal (partii paksus ja mark). Ctrl+Shift+klõps: vali kõik sama materjaliga detailid. Parem klõps: Muuda materjali…">
-                                                    <TextBlock Text="{Binding MaterialText}" FontSize="10.5" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
+                                                    <TextBlock Text="{Binding MaterialText}" FontSize="11" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
                                                 </Border>
                                             </StackPanel>
                                             <ListBox ItemsSource="{Binding Steps}" SelectedIndex="{Binding SelectedStep, Mode=TwoWay}" ItemContainerStyle="{StaticResource PartStepItemStyle}"
@@ -568,8 +576,8 @@
                             <StackPanel Margin="0,10,0,0">
                         <StackPanel x:Name="SettingsNav" Visibility="Collapsed">
                             <Button Style="{StaticResource NavButtonStyle}" Content="← Tagasi tootmisse" Click="BackToProduction_Click"/>
-                            <TextBlock Text="SEADED" Margin="16,14,0,8" FontWeight="Bold"/>
-                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="MATERJALID JA TOOTMINE"/>
+                            <TextBlock Text="Seaded" Margin="16,14,0,8" FontWeight="Bold"/>
+                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="Materjalid ja tootmine"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Materjalid" Click="MaterialsButton_Click"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Materjalifilter" Click="SettingsSection_Click" Tag="1"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Masinad" Click="MachinesButton_Click"/>
@@ -577,10 +585,10 @@
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Lõikeparameetrid" Click="LttButton_Click"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Töökavad" Click="WorkPlansSettings_Click"
                                     ToolTip="Töökavade mallid impordiaknale: pink ja lisaoperatsioonid (nt 1.1. FIBER1_P1 = + PAINDE1)."/>
-                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="KLIENDID JA HINNAD"/>
+                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="Kliendid ja hinnad"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Kliendid" Click="ClientsButton_Click"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Hinnastamine" Click="PricingButton_Click"/>
-                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="PAIGUTUS JA ARVUTUS"/>
+                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="Paigutus ja arvutus"/>
                             <!-- Jüri 18.11: „Paigutused” – detailide nimekirja vaated eelvaatega (SettingsPage vahekaart TabLayouts, indeks 6). -->
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Paigutused" Click="SettingsSection_Click" Tag="6"
                                     ToolTip="Detailide nimekirja vaated (hübriid / nagu TruTops) koos eelvaatega"/>
@@ -588,7 +596,7 @@
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Lõikeaeg ja inimfaktor" Click="SettingsSection_Click" Tag="2"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Jõudlus" Click="SettingsSection_Click" Tag="4"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Kalkulatsiooni kontroll" Click="MenuFinalCheck_Click"/>
-                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="PROGRAMM JA HALDUS"/>
+                            <TextBlock Style="{StaticResource SettingsGroupHeading}" Text="Programm ja haldus"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Üldseaded" Click="SettingsSection_Click" Tag="0"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Server ja failid" Click="SettingsSection_Click" Tag="5"/>
                             <Button Style="{StaticResource SettingsNavButtonStyle}" Content="Monitor ERP" Click="MonitorErpSettings_Click"/>
@@ -613,12 +621,12 @@
                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Theme.Background.16A34A}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
                     <!-- 27.10 disain: salvestuse aeg ja versioon päisest olekureale. -->
-                    <TextBlock x:Name="TxtAutoSave" Text="" Foreground="{DynamicResource Theme.Named.SuccessBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <TextBlock x:Name="TxtVersionInfo" Text="v2.7.14" Foreground="{DynamicResource Theme.Named.MutedBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <TextBlock x:Name="TxtStatBar" Text="" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <TextBlock x:Name="TxtDateTime" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="10.5" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtAutoSave" Text="" Foreground="{DynamicResource Theme.Named.SuccessBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="TxtVersionInfo" Text="v2.7.14" Foreground="{DynamicResource Theme.Named.MutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="TxtStatBar" Text="" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="TxtDateTime" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock x:Name="TxtStatus" Text="Valmis" Foreground="{DynamicResource Theme.Named.MutedBrush}" FontSize="10.5" VerticalAlignment="Center"
+                <TextBlock x:Name="TxtStatus" Text="Valmis" Foreground="{DynamicResource Theme.Named.MutedBrush}" FontSize="11" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </DockPanel>
         </Border>

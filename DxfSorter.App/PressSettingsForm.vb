@@ -53,7 +53,7 @@ Friend Class PressSettingsForm
         header.Controls.Add(addMachine)
         layout.Controls.Add(header, 0, 0)
 
-        Dim tabs As New TabControl With {.Dock = DockStyle.Fill}
+        Dim tabs As New ThemedTabs With {.Dock = DockStyle.Fill}
         Dim machineTab As New TabPage("Pingi andmed")
         Dim fields As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill, .Padding = New Padding(12)}
         fields.Controls.Add(Field("Tootja", manufacturer))

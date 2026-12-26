@@ -197,7 +197,7 @@ public partial class FinalCheckWindow : Window
             string totalNote = T("masinaaeg") + " " + Num(job.MachineMin, "0.0") + " + " + T("inimfaktor") + " " + Num(job.HumanMin, "0.0")
                 + (Math.Abs(job.ThroughputMin - job.TotalMin) > 0.05 ? $" · {T("läbilaskeaeg")} {Num(job.ThroughputMin, "0.0")} min" : string.Empty)
                 + (job.ConfigLoaded && !job.Confirmed ? " · " + T("ajad kinnitamata (hinnang)") : string.Empty);
-            AddTimeRow(T("KOGUAEG"), total, totalNote, bold: true);
+            AddTimeRow(T("Koguaeg"), total, totalNote, bold: true);
         }
 
         // Lehtede arv: nestist või hinnang vaikelehega.
@@ -319,7 +319,7 @@ public partial class FinalCheckWindow : Window
                 Grid.SetColumn(blocks, 3);
                 grid.Children.Add(blocks);
             }
-            var rowBorder = new Border { Child = grid, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), Padding = new Thickness(0, 7, 0, 7), Margin = new Thickness(0, 0, 0, 6) };
+            var rowBorder = new Border { Child = grid, CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(1), Padding = new Thickness(0, 7, 0, 7), Margin = new Thickness(0, 0, 0, 6) };
             rowBorder.SetResourceReference(Border.BackgroundProperty, bg);
             rowBorder.SetResourceReference(Border.BorderBrushProperty, border);
             IssuesPanel.Children.Add(rowBorder);

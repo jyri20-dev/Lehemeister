@@ -68,13 +68,18 @@ Namespace Bending
         ''' <summary>Kas joonisest tehtud mudeli põhipind (SkinFaces, painded "üles" selle poole) on joonise alumine pool. STEP-i lugeja võtab
         ''' põhipinnaks selle poole, millel on rohkem tahke, seega võib see olla kumb tahes. False ka siis, kui mudel ei tule joonisest.</summary>
         Public Shared Function SkinIsDrawingBottom(model As StepImport.SheetMetalModel) As Boolean
+            Return DrawingSide(model) < 0
+        End Function
+
+        ''' <summary>1: põhipind on joonise pealmine pool, −1: alumine, 0: mudel ei tule joonisest (pool ei ole teada).</summary>
+        Public Shared Function DrawingSide(model As StepImport.SheetMetalModel) As Integer
             Dim report = model?.Corners
-            If report Is Nothing Then Return False
+            If report Is Nothing Then Return 0
             Dim up = report.TopNormal, place = report.TopPoint
-            If up.X * up.X + up.Y * up.Y + up.Z * up.Z < 0.5 Then Return False
+            If up.X * up.X + up.Y * up.Y + up.Z * up.Z < 0.5 Then Return 0
             Dim onPlane = Function(item As StepImport.SheetFlange, height As Double) Math.Abs((item.Face.Frame.Origin.X - place.X) * up.X + (item.Face.Frame.Origin.Y - place.Y) * up.Y + (item.Face.Frame.Origin.Z - place.Z) * up.Z + height) < 0.01
-            If model.Flanges.Any(Function(item) item.Normal.Dot(up) > 0.9999 AndAlso onPlane(item, 0)) Then Return False
-            Return model.Flanges.Any(Function(item) item.Normal.Dot(up) < -0.9999 AndAlso onPlane(item, model.Thickness))
+            If model.Flanges.Any(Function(item) item.Normal.Dot(up) > 0.9999 AndAlso onPlane(item, 0)) Then Return 1
+            Return If(model.Flanges.Any(Function(item) item.Normal.Dot(up) < -0.9999 AndAlso onPlane(item, model.Thickness)), -1, 0)
         End Function
 
         ' Kõik nurgad on teise poole silindril ja pinna suund on õige (Outward: silindri teljest eemale).

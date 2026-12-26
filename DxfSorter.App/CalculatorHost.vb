@@ -38,6 +38,10 @@ Friend NotInheritable Class CalculatorHost
     Private Shared Function SetWindowPos(window As IntPtr, insertAfter As IntPtr, x As Integer, y As Integer, width As Integer, height As Integer, flags As UInteger) As Boolean
     End Function
 
+    <DllImport("user32.dll")>
+    Private Shared Function SetFocus(window As IntPtr) As IntPtr
+    End Function
+
     Public Sub New()
         Dock = DockStyle.Fill
         AddHandler Resize, Sub(sender, e) Fit()
@@ -67,6 +71,22 @@ Friend NotInheritable Class CalculatorHost
         workspace = view
         workspaceHandle = handle
         Fit()
+    End Sub
+
+    ' Klahvid on kalkulaatori omad: ilma selleta läheks väljal vajutatud Enter Lehemeistri päise nupule, millel on fookus, Tab viiks
+    ' kalkulaatorist välja ja täht vajutaks sama tähega nuppu.
+    Protected Overrides Function IsInputKey(keyData As Keys) As Boolean
+        Return True
+    End Function
+
+    Protected Overrides Function IsInputChar(charCode As Char) As Boolean
+        Return True
+    End Function
+
+    ''' <summary>Vaate avamisel ja aknasse tagasi tulles läheb fookus kalkulaatorisse, mitte päise nupule.</summary>
+    Protected Overrides Sub OnGotFocus(e As EventArgs)
+        MyBase.OnGotFocus(e)
+        If workspaceHandle <> IntPtr.Zero AndAlso Visible Then SetFocus(workspaceHandle)
     End Sub
 
     Private Sub Fit()

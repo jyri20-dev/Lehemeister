@@ -11,7 +11,7 @@ public static partial class UiLanguage
     private static readonly Dictionary<string, string> English2717Perf = new(StringComparer.Ordinal)
     {
         ["Kasuta arvuti ressursse"] = "Use PC resources",
-        ["ARVUTI RESSURSID"] = "PC RESOURCES",
+        ["Arvuti ressursid"] = "Pc resources",
         ["Mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet."] = "Solver up to 90% of RAM, all logical cores, normal priority.",
         // SettingsPage
         ["GB (1–256; vaikimisi 10)"] = "GB (1\u2013256; default 10)",
@@ -20,7 +20,7 @@ public static partial class UiLanguage
         ["Jõudlus"] = "Performance",
 
         // Arvuti
-        ["ARVUTI"] = "THIS PC",
+        ["Arvuti"] = "This pc",
         ["Värskenda"] = "Refresh",
         ["Loeb arvuti andmed uuesti (vaba mälu muutub töö käigus)."] = "Reads the PC's data again (free memory changes while you work).",
         ["Selle arvuti andmed, mille järgi allolevad piirid arvutatakse. Ainult lugemiseks."] = "This PC's data, from which the limits below are calculated. Read only.",
@@ -33,7 +33,7 @@ public static partial class UiLanguage
         ["Praegune renderdusrežiim"] = "Current render mode",
 
         // Nesting-mootori mälu
-        ["NESTING-MOOTORI MÄLU"] = "NESTING ENGINE MEMORY",
+        ["Nesting-mootori mälu"] = "Nesting engine memory",
         ["Kui mootor jõuab piirini, peatatakse nesting selge teatega – arvuti mälu ei kasutata lõpuni ära."] =
             "When the engine reaches the limit, nesting is stopped with a clear message – the PC's memory is not used up.",
         ["Automaatne: väiksem kahest – 50 % arvuti mälust või vaba mälu miinus 1 GB (soovitatav)"] =
@@ -46,7 +46,7 @@ public static partial class UiLanguage
             "The automatic limit is at least 2 GB when the PC has 8 GB of memory or more (a quarter of the memory on a smaller PC), so ordinary jobs are not stopped when other programs have taken the free memory. The limit is never below 512 MB or above the PC's memory.",
 
         // Protsessor
-        ["PROTSESSOR"] = "PROCESSOR",
+        ["Protsessor"] = "Processor",
         ["Nesting-mootor kasutab mitut tuuma korraga. Vähem tuumi ja madalam prioriteet = nesting on aeglasem, aga arvuti jääb töö ajal kasutatavaks."] =
             "The nesting engine uses several cores at once. Fewer cores and a lower priority = nesting is slower, but the PC stays usable while it runs.",
         ["Automaatne: kõik tuumad miinus"] = "Automatic: all cores minus",
@@ -63,7 +63,7 @@ public static partial class UiLanguage
             "The engine itself has no thread count setting: the limit is made with the Windows processor affinity (the engine's threads run only on the allowed cores). On a PC with more than 64 logical cores only the priority applies.",
 
         // Graafika
-        ["GRAAFIKA"] = "GRAPHICS",
+        ["Graafika"] = "Graphics",
         ["Graafikakaarti kasutatakse ainult akna joonistamiseks. Nestingu ja lõikeaja arvutus käib protsessoril – graafikakaart seda ei kiirenda."] =
             "The graphics card is used only for drawing the window. Nesting and the cutting time calculation run on the processor – the graphics card does not make them faster.",
         ["Akna joonistamine"] = "Window drawing",
@@ -75,7 +75,7 @@ public static partial class UiLanguage
             "Automatic and hardware: WPF draws with the graphics card when the driver allows it – hardware drawing cannot be forced. Software is slower with large sheet drawings but helps with graphics driver faults and remote desktop (RDP).",
 
         // Joonistamine ja logi
-        ["JOONISTAMINE JA LOGI"] = "DRAWING AND LOG",
+        ["Joonistamine ja logi"] = "Drawing and log",
         ["Nestingu vahetulemuste ümberjoonistuste vähim vahe"] = "Minimum interval between redraws of intermediate nesting results",
         ["Mida suurem vahe, seda vähem koormab vahetulemuste joonistamine arvutit suure töö ajal; lõpptulemus joonistatakse alati."] =
             "The longer the interval, the less the drawing of intermediate results loads the PC during a large job; the final result is always drawn.",

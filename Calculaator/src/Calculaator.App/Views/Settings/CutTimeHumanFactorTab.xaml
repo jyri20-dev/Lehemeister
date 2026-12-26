@@ -36,7 +36,7 @@
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
         <Style x:Key="TInput" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -56,8 +56,8 @@
             <Setter Property="FontSize" Value="12.5"/>
         </Style>
         <Style x:Key="TSection" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,12,0,6"/>
         </Style>
@@ -128,7 +128,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -136,7 +136,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFF7ED}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.FED7AA}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -144,7 +144,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -157,7 +157,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
                         <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}"
-                                BorderThickness="1" CornerRadius="6">
+                                BorderThickness="1" CornerRadius="0">
                             <DockPanel LastChildFill="True">
                                 <ToggleButton x:Name="HeaderToggle" DockPanel.Dock="Top" Cursor="Hand"
                                               IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
@@ -166,7 +166,7 @@
                                               TextElement.Foreground="{DynamicResource Theme.Foreground.111827}">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="Bd" Background="{DynamicResource Theme.Background.F8FAFC}" CornerRadius="6" Padding="14,10">
+                                            <Border x:Name="Bd" Background="{DynamicResource Theme.Background.F8FAFC}" CornerRadius="0" Padding="14,10">
                                                 <DockPanel LastChildFill="True">
                                                     <TextBlock x:Name="Arrow" DockPanel.Dock="Left" Text="▸" FontSize="13" Margin="0,0,10,0"
                                                                VerticalAlignment="Center" Foreground="{DynamicResource Theme.Foreground.1570C8}"/>
@@ -224,7 +224,7 @@
             <!-- ── 1. Lõikeaja allikas ja profiil ─────────────────────────────────────────── -->
             <Expander x:Name="ExpSource" Style="{StaticResource TExpander}" IsExpanded="True" Header="Lõikeaja allikas ja profiil">
                 <StackPanel>
-                    <TextBlock Text="ÜLDINE ALLIKAS" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Üldine allikas" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
                     <TextBlock Text="Millest detaili lõikeaeg arvutatakse. Valik salvestub automaatselt koos teiste seadetega ja kalkulatsiooni read arvutatakse kohe ümber." Style="{StaticResource THint}"/>
                     <RadioButton x:Name="RbCutTimeAuto" GroupName="CutTimeSource" Style="{StaticResource TRadio}" Content="Automaatne (masina järjekord)"
                                  ToolTip="Iga masin kasutab oma järjekorda (allpool). Masinal, millel järjekorda pole: TruTops LTT → BySofti kalibreering → tehnoloogiareeglid (2.7.15)."
@@ -236,7 +236,7 @@
                                  ToolTip="TruTops LTT tabel jäetakse vahele: aeg tuleb BySofti lõikefailidest genereeritud kalibreeringust (cut_time_calibration.json), selle puudumisel tehnoloogiareeglitest."
                                  Checked="OnSettingsChanged"/>
 
-                    <TextBlock Text="MASINA JÄRJEKORD" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Masina järjekord" Style="{StaticResource TSection}"/>
                     <TextBlock x:Name="TxtOrderMachine" Text="Vali ülal masin." Style="{StaticResource THint}"/>
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
                         <StackPanel DockPanel.Dock="Left" Margin="0,0,10,0">
@@ -259,7 +259,7 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <TextBlock Text="LÕIKEAJA PROFIIL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Lõikeaja profiil" Style="{StaticResource TSection}"/>
                     <RadioButton x:Name="RbProfile2716" GroupName="CutTimeProfile" Style="{StaticResource TRadio}" Content="2.7.16 (masina programmeerimissüsteemi aeg)"
                                  ToolTip="Tarnitud väärtused ConfigDefaults-ist: BySoft (Star 12, Fiiber), TruTops Boost (Disc, Laser 1), TruTops V09 (Gaas). Salvestub kohe machines.json-i ja settings.json-i."
                                  Checked="RbProfile_Checked"/>
@@ -272,7 +272,7 @@
                         <TextBlock x:Name="TxtProfileState" Text="" Style="{StaticResource TStatus}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <TextBlock Text="MADAL TÄPSUS" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Madal täpsus" Style="{StaticResource TSection}"/>
                     <DockPanel Style="{StaticResource TRow}">
                         <TextBox x:Name="TxtLowAccuracy" DockPanel.Dock="Right" Style="{StaticResource TInput}" TextChanged="OnSettingsChanged"/>
                         <TextBlock Text="Madala täpsuse lävi %" Style="{StaticResource TLabel}"
@@ -313,7 +313,7 @@
             <!-- ── 3. TRUMPF LTT (masin) ───────────────────────────────────────────────────── -->
             <Expander x:Name="ExpTrumpf" Style="{StaticResource TExpander}" IsExpanded="False" Header="Masina lõikemudeli täpsemad parameetrid">
                 <StackPanel>
-                    <TextBlock Text="LTT SEOS" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <TextBlock Text="LTT seos" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
                     <WrapPanel>
                         <StackPanel Style="{StaticResource TField}">
                             <TextBlock Text="LTT grupp" Style="{StaticResource TFieldLabel}"/>
@@ -345,7 +345,7 @@
                     </WrapPanel>
                     <TextBlock x:Name="TxtTabLttStatus" Text="" Style="{StaticResource THint}"/>
 
-                    <TextBlock Text="LTT MUDEL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="LTT mudel" Style="{StaticResource TSection}"/>
                     <WrapPanel>
                         <StackPanel Style="{StaticResource TField}">
                             <TextBlock Text="LTT mudel" Style="{StaticResource TFieldLabel}"/>
@@ -374,7 +374,7 @@
                     </WrapPanel>
                     <TextBlock x:Name="TxtLstTableInfo" Text="" Style="{StaticResource THint}"/>
 
-                    <TextBlock Text="CALCULATE-MUDEL JA TRUTOPS CALCULATE" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Calculate-mudel ja TruTops Calculate" Style="{StaticResource TSection}"/>
                     <WrapPanel>
                         <StackPanel Style="{StaticResource TField}">
                             <TextBlock Text="Nurga kiirendus m/s²" Style="{StaticResource TFieldLabel}"/>
@@ -469,7 +469,7 @@
                         </StackPanel>
                     </WrapPanel>
 
-                    <TextBlock Text="VARIANDI REEGLID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Variandi reeglid" Style="{StaticResource TSection}"/>
                     <TextBlock Text="LTT duplikaatide (sama materjal, gaas, paksus) eelistus: muster on tõstutundetu regulaaravaldis rea nimel, gaas tühi = iga gaas, paksus min…max mm, skoor −100…100 (suurim Σ skoor võidab). Tühi loend = 2.7.15 järjekord." Style="{StaticResource THint}"/>
                     <DataGrid x:Name="GridVariantRules" Style="{StaticResource TGrid}">
                         <DataGrid.Columns>
@@ -486,7 +486,7 @@
                         <Button x:Name="BtnVariantRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnVariantRemove_Click"/>
                     </StackPanel>
 
-                    <TextBlock Text="BOOST-MUDELI PARAMEETRID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Boost-mudeli parameetrid" Style="{StaticResource TSection}"/>
                     <TextBlock Text="Tarnitud sobitusparameetrid on efektiivsed (w1-trumpf sobitus TruTops Boosti aegadele), mitte masina füüsikalised kiirendused: disc a 33,3 m/s² c 0,61 s, laser1 16,6 / 0,40, gaas 2,8 / 0,63." Style="{StaticResource THint}"/>
                     <WrapPanel>
                         <StackPanel Style="{StaticResource TField}">
@@ -565,7 +565,7 @@
                         <Button x:Name="BtnPierceRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnPierceRemove_Click"/>
                     </StackPanel>
 
-                    <TextBlock Text="LST-FAILID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="LST-failid" Style="{StaticResource TSection}"/>
                     <DockPanel Style="{StaticResource TRow}">
                         <Button x:Name="BtnBrowseLstFolder" DockPanel.Dock="Right" Style="{StaticResource TSmallBtn}" Content="…" Height="30" Click="BtnBrowseLstFolder_Click" Margin="6,0,0,0"/>
                         <TextBlock DockPanel.Dock="Left" Text="LST kaust (masina programmid, ainult lugemiseks)" Style="{StaticResource TLabel}" Width="300"/>
@@ -579,7 +579,7 @@
                     </StackPanel>
                     <TextBlock x:Name="TxtLstImportStatus" Text="" Style="{StaticResource TStatus}" Margin="0,0,0,6"/>
 
-                    <Border Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,6,0,0">
+                    <Border Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,6,0,0">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="BtnSaveMachine" Style="{StaticResource TPrimary}" Content="Salvesta masin" Click="BtnSaveMachine_Click"
@@ -595,7 +595,7 @@
             <!-- ── 4. BySoft (masin) ──────────────────────────────────────────────────────── -->
             <Expander x:Name="ExpBySoft" Style="{StaticResource TExpander}" Header="BySoft: PAR-kaustad, PAR-tabel, PAR-mudel ja kalibreering (masina kaupa)">
                 <StackPanel>
-                    <TextBlock Text="KAUSTAD" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Kaustad" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
                     <DockPanel Style="{StaticResource TRow}">
                         <Button x:Name="BtnBrowseParFolder" DockPanel.Dock="Right" Style="{StaticResource TSmallBtn}" Content="…" Height="30" Click="BtnBrowseParFolder_Click" Margin="6,0,0,0"/>
                         <TextBlock DockPanel.Dock="Left" Text="PAR-kaust" Style="{StaticResource TLabel}" Width="300"/>
@@ -620,7 +620,7 @@
                     </StackPanel>
                     <TextBlock x:Name="TxtParStatus" Text="" Style="{StaticResource TStatus}" Margin="0,0,0,6"/>
 
-                    <TextBlock Text="PAR-TABEL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="PAR-tabel" Style="{StaticResource TSection}"/>
                     <TextBlock x:Name="TxtParTableInfo" Text="" Style="{StaticResource THint}"/>
                     <DataGrid x:Name="GridParRows" Style="{StaticResource TGrid}">
                         <DataGrid.Columns>
@@ -639,7 +639,7 @@
                         <TextBlock x:Name="TxtParSaveStatus" Text="" Style="{StaticResource TStatus}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <TextBlock Text="PAR-MUDEL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="PAR-mudel" Style="{StaticResource TSection}"/>
                     <TextBlock Text="t = Σ [ L/(k_v·v_S) + tp_S + c_pierce + nurgad·v_S/a_corner + v_S/a_start + c_contour ] + c_part. Tühjad väljad = masinal PAR-mudelit pole (PAR-allikas ei kehti)." Style="{StaticResource THint}"/>
                     <WrapPanel>
                         <StackPanel Style="{StaticResource TField}">
@@ -668,7 +668,7 @@
                         </StackPanel>
                     </WrapPanel>
 
-                    <TextBlock Text="KALIBREERINGU KIHID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Kalibreeringu kihid" Style="{StaticResource TSection}"/>
                     <TextBlock Text="Kiht = perekond × gaas × paksus. Muudetavad: kiirus mm/min (> 0), torge s ja detaili aeg s (≥ 0), „Väljas” (disabled = kiht jäetakse vahele, järjekord läheb järgmise allika juurde)." Style="{StaticResource THint}"/>
                     <DataGrid x:Name="GridCalibration" Style="{StaticResource TGrid}">
                         <DataGrid.Columns>
@@ -1037,7 +1037,7 @@
             <!-- ── 10. Väljundid, hind ja lõppkontroll ───────────────────────────────────── -->
             <Expander x:Name="ExpOutputs" Style="{StaticResource TExpander}" Header="Väljundid, hind ja lõppkontroll">
                 <StackPanel>
-                    <TextBlock Text="VÄLJUNDID" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Väljundid" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
                     <CheckBox x:Name="ChkHumanFactorMonitor" Style="{StaticResource TCheck}" Content="Inimfaktor lisatakse Monitori xlsx aegadesse" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
                               ToolTip="Vaikimisi väljas: Table p. 1 ajad (veerud C/D) = TruTopsi ajad. Sisselülitatuna lisatakse iga detaili tüki ajale tema osa lehe käsitsemisajast (lehe minutid / lehel olevad tükid) + detaili käsitsemine; C = D × kogus. Eksport hoiatab, et ajad ei võrdu TruTopsiga."/>
                     <CheckBox x:Name="ChkHumanFactorPdf" Style="{StaticResource TCheck}" Content="Inimfaktor näidatakse PDF-is eraldi reana" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
@@ -1045,7 +1045,7 @@
                     <CheckBox x:Name="ChkTotalTimeInPrice" Style="{StaticResource TCheck}" Content="Töö koguaeg hinda" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
                               ToolTip="Vaikimisi väljas = 2.7.15 hind. Sees: operaatori kulu arvutatakse masinaaja + inimfaktori järgi (ptk 3)."/>
 
-                    <TextBlock Text="HIND" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Hind" Style="{StaticResource TSection}"/>
                     <DockPanel Style="{StaticResource TRow}">
                         <TextBox x:Name="TxtOperatorFactorPct" DockPanel.Dock="Right" Style="{StaticResource TInput}" TextChanged="OnHumanFactorChanged"/>
                         <TextBlock Text="Inimminutite tegur %" Style="{StaticResource TLabel}" ToolTip="Inimminutid × tegur/100 operaatori kulus; 100 = muutmata."/>
@@ -1055,7 +1055,7 @@
                     <CheckBox x:Name="ChkCountPersons" Style="{StaticResource TCheck}" Content="Inimeste arv inimminutites" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
                               ToolTip="Sees: inimminutid = τ × inimesi (kahe inimese klass loeb kaks korda); väljas: inimminutid = τ."/>
 
-                    <TextBlock Text="LÕPPKONTROLL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Lõppkontroll" Style="{StaticResource TSection}"/>
                     <DockPanel Style="{StaticResource TRow}">
                         <ComboBox x:Name="CbFinalCheckMode" DockPanel.Dock="Right" Style="{StaticResource TCombo}" Width="200" SelectionChanged="OnHumanFactorChanged"
                                   ToolTip="on_change = aken avaneb sisendi muutusel; always = alati; warnings_only = ainult hoiatuste korral. Väljalülitust ei ole.">

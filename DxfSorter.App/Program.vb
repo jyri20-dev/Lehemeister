@@ -295,7 +295,7 @@ Public Class MainForm
     ' Tabel on muudetav ainult sildita režiimis (MainFormChoice.SetUpUnlabelledEditing): Detail, Kogus ja Paksus.
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     ' Avatavad failid: DXF/DWG (eraldaja), pilt ja PDF (import → sildita režiim).
-    Friend Const OpenFilter As String = "Joonised ja pildid (*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|PDF (*.pdf)|*.pdf|Pildid (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff"
+    Friend Const OpenFilter As String = "Joonised ja pildid (DXF, DWG, PDF, GEO, IGES, SVG, PLT, pilt)|*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|PDF (*.pdf)|*.pdf|Pildid (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff"
     Friend Const CadFilter As String = "DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|DXF (*.dxf)|*.dxf|DWG (*.dwg)|*.dwg"
     Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
@@ -367,8 +367,8 @@ Public Class MainForm
         results.Controls.Add(gridTitle, 0, 0)
         Dim listHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
         ' Tühi loend on ühtlasi nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026); klõps avab failivaliku.
-        Dim emptyList As New DropZone("Lohista joonis siia (DXF, DWG, PDF või pilt) või klõpsa avamiseks", Sub() LoadDrawing(Me, EventArgs.Empty)) With {
-            .Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        Dim emptyList As New DropZone("Lohista joonis siia või klõpsa avamiseks" & Environment.NewLine & "DXF, DWG, PDF, GEO, IGES, SVG, PLT või pilt", Sub() LoadDrawing(Me, EventArgs.Empty)) With {
+            .AutoSize = False, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
         listHost.Controls.Add(grid) : listHost.Controls.Add(emptyList)
         results.Controls.Add(listHost, 0, 1)
         Dim refreshList As Action = Sub()
@@ -419,6 +419,7 @@ Public Class MainForm
         taskStrip = tasks
         For Each taskButton As Control In tasks.Controls
             taskButton.Margin = New Padding(0, 0, 10, 0)
+            taskButton.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom ' kõik nupud rea kõrgused
             ' 1.13.78: väiksel ekraanil (AppTheme.CompactScreen) kitsamad tööülesande nupud ja madalam päis, et vaatele jääks rohkem ruumi.
             taskButton.MinimumSize = New Size(If(AppTheme.CompactScreen, 120, 150), 0)
         Next
@@ -473,9 +474,9 @@ Public Class MainForm
         options.Controls.Add(themeButton)
         headerBar.Controls.Add(options, 1, 1)
         tips.SetTipText(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
-        tips.SetTipText(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
-        tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
-        tips.SetTipText(measureButton, "Ava: PDF, DXF või DWG, millel on mõõte puudu." & Environment.NewLine & "Saad: sama joonise koos lisatud mõõtudega (PDF või DXF).")
+        tips.SetTipText(dxfButton, "Ava: DXF, DWG, PDF, GEO, IGES, SVG, PLT või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
+        tips.SetTipText(cleanerButton, "Ava: DXF, DWG, GEO, IGES, SVG või PLT." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
+        tips.SetTipText(measureButton, "Ava: PDF, DXF, DWG, GEO, IGES, SVG või PLT, millel on mõõte puudu." & Environment.NewLine & "Saad: sama joonise koos lisatud mõõtudega (PDF või DXF).")
         tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
         tips.SetTipText(sketchButton, "Joonista lahtilaotus ise või ava joonis: paindejooned, avad ja nurga leevendused." & Environment.NewLine & "Saad: 3D-eelvaate ja laotuse, mis läheb edasi Painutusse.")
         extractorTaskButton = dxfButton
@@ -914,7 +915,7 @@ Public Class MainForm
         If sketchView Is Nothing Then
             Dim view As New SketchForm()
             view.UseEmbedded()
-            AddHandler view.OpenInBending, Sub(fileName) OpenSketchInBending(fileName)
+            AddHandler view.OpenInBending, Sub(fileName) OpenSketchInBending(fileName, view.SentMaterial)
             viewHost.Controls.Add(view)
             sketchView = view
             view.Show()
@@ -951,13 +952,13 @@ Public Class MainForm
         If sketchView IsNot Nothing AndAlso sketchView.Visible Then sketchView.OpenFromBending(fileName, flat)
     End Sub
 
-    Private Sub OpenSketchInBending(fileName As String)
+    Private Sub OpenSketchInBending(fileName As String, material As String)
         If Not NasAccount.Visible("bend") Then
             UiMessage.Show(Me, "Painutus ei ole sellele kasutajale lubatud. Laotuse saad salvestada nupuga ""Salvesta DXF…"".", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         ShowBendView()
-        If bendView IsNot Nothing AndAlso bendView.Visible Then bendView.OpenDrawingFromSketch(fileName)
+        If bendView IsNot Nothing AndAlso bendView.Visible Then bendView.OpenDrawingFromSketch(fileName, material)
     End Sub
 
     Private Sub ShowCalculatorView()
@@ -967,7 +968,7 @@ Public Class MainForm
             Dim workspace = FinestSteelCalculator.App.Wpf.App.OpenEmbedded(
                 Sub()
                     If calculatorShown AndAlso Not IsDisposed Then ShowViewBeforeCalculator()
-                End Sub)
+                End Sub, AppTheme.Dark)
             If workspace Is Nothing Then Return
             If calculatorView Is Nothing Then
                 calculatorView = New CalculatorHost() With {.Visible = False}
@@ -998,6 +999,7 @@ Public Class MainForm
         calculatorView.Visible = True
         calculatorView.BringToFront()
         calculatorShown = True
+        calculatorView.Focus()
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=kalkulaator", "", "state_changed")
     End Sub
 
@@ -1056,7 +1058,7 @@ Public Class MainForm
     End Sub
     ' Eraldajasse lohistatud joonis (kasutaja 15.12.2026, nagu veebis): sama tee mis "Ava joonis…".
     Private droppedFile As String
-    Friend Shared ReadOnly ExtractorExtensions As String() = {".dxf", ".dwg", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"}
+    Friend Shared ReadOnly ExtractorExtensions As String() = {".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"}
 
     Private Sub OpenDroppedDrawing(names As String())
         If busy OrElse names.Length = 0 Then Return
@@ -1087,6 +1089,14 @@ Public Class MainForm
                     imported = window.ResultPath
                 End Using
                 Await LoadFileAsync(imported, filename)
+                Return
+            End If
+            ' 1.42.0: TruTopsi GEO ja IGES teisendatakse DXF-iks; mis failis oli ja mis jäi välja, on logis ja vigade korral teates.
+            If DxfSorter.ForeignDrawing.Needs(filename) Then
+                Dim foreignFile = filename, foreignNote As String = Nothing
+                Dim prepared = Await Task.Run(Function() DxfSorter.ForeignDrawing.AsDxf(foreignFile, foreignNote))
+                ForeignNotice.Tell(Me, foreignFile, foreignNote)
+                Await LoadFileAsync(prepared, foreignFile)
                 Return
             End If
             ' Viidetega ehitusjoonis (sõlmed, lõiked; viide "Terasleht A×B mm δ=t"): plaadid viidete järgi, mitte sajad sildita kontuurid.
@@ -1159,7 +1169,7 @@ Public Class MainForm
                     Diagnostics.Record("DXF-i diagnostika", ex, filename)
                 End Try
                 filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename, forPartExtraction:=True)
-                source.Text = filename
+                source.Text = DxfSorter.ForeignDrawing.OriginalOf(filename)
                 current = Nothing
                 grid.Rows.Clear()
                 grid.Columns("Status").ToolTipText = ""

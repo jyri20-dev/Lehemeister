@@ -20,7 +20,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -82,7 +82,7 @@
                               ToolTip="Nesting lehel on vaikimisi peidetud otsetee CAD-failide importimiseks (import käib kalkulatsiooni lehelt). Lülita siit sisse, kui tahad seda nupu ka Nesting lehel näha."
                               Checked="ChkShowNestCadImport_Changed" Unchecked="ChkShowNestCadImport_Changed"/>
                 </WrapPanel>
-                <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1" CornerRadius="5" Padding="12,6" VerticalAlignment="Center">
+                <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1" CornerRadius="0" Padding="12,6" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource Theme.Foreground.1D4ED8}" FontSize="11.5">
                         <Run Text="ConfigData/"/>
                         <Run Text="machines.json" FontFamily="Courier New" FontWeight="SemiBold"/>
@@ -152,7 +152,7 @@
             <Border Grid.Column="1" Background="{DynamicResource Theme.Background.FAFCFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E8EDF4}" BorderThickness="1,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="16,14" x:Name="EditPanel">
-                        <TextBlock Text="MUUDA MASINAT" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold"
+                        <TextBlock Text="Muuda masinat" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13" FontWeight="Bold"
                                    Margin="0,0,0,10"/>
                         <TextBlock Text="Vali masin tabelist" x:Name="TxtNoSelection"
                                    Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="12" Margin="0,20,0,0"
@@ -161,7 +161,7 @@
                         <StackPanel x:Name="FormPanel" Visibility="Collapsed">
                             <!-- Name + Vendor -->
                             <Border Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1"
-                                    CornerRadius="5" Padding="12,8" Margin="0,0,0,12">
+                                    CornerRadius="0" Padding="12,8" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock x:Name="TxtDetailName" Text="—" Foreground="{DynamicResource Theme.Foreground.1570C8}"
                                                FontSize="14" FontWeight="Bold"/>
@@ -173,30 +173,30 @@
                             <!-- Edit fields -->
                             <TextBlock Text="Nimi" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                             <TextBox x:Name="EditName" Height="32" Margin="0,0,0,8" FontSize="12.5"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
 
                             <TextBlock Text="Tootja" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                             <TextBox x:Name="EditVendor" Height="32" Margin="0,0,0,8" FontSize="12.5"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
 
                             <TextBlock Text="Monitori operatsioonikood" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"
                                        ToolTip="Monitor ERP töökeskuse/operatsiooni kood, mille XLSX eksport kirjutab ridadele 'Part group : KOOD / …' ja '20 / Operation: KOOD' (nt STAR12). Peab vastama täpselt Monitori koodile; tühikuteta. Tühi = tuletatakse nimest."/>
                             <TextBox x:Name="EditMonitorCode" Height="32" Margin="0,0,0,2" FontSize="12.5"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                      CharacterCasing="Upper"/>
-                            <TextBlock x:Name="TxtMonitorCodeHint" Text="" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="10.5" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtMonitorCodeHint" Text="" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="11" Margin="0,0,0,8"/>
 
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Tunnimäär €/h" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditRate" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Võimsus kW" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditPower" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                             </Grid>
 
@@ -205,12 +205,12 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Torkimisaeg s" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditPierce" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Seadistus min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditSetup" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                             </Grid>
 
@@ -219,50 +219,50 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Laud W mm" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditBedW" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Laud H mm" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditBedH" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                             </Grid>
 
                             <TextBlock Text="Kiirliikumine mm/min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                             <TextBox x:Name="EditRapid" Height="32" Margin="0,0,0,8" FontSize="12.5"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
 
                             <!-- Jüri 28.10: aja kordaja (machines.json time_multiplier) – korrutab selle masina iga lõikeaja (LTT, BySoft, kalibreering, reeglid).
                                  Sisestus protsendina või kordajana: väljad on seotud (Common/TimeMultiplierLink), salvestub ainult kordaja. -->
                             <Border Height="1" Background="{DynamicResource Theme.Background.E8EDF4}" Margin="0,4,0,10"/>
-                            <TextBlock Text="AJA KORDAJA (kõik lõikeajad)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"
+                            <TextBlock Text="AJA KORDAJA (kõik lõikeajad)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
                                        ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
                             <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Aja muutus %" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3" ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
-                                    <TextBox x:Name="EditTimePercent" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                    <TextBox x:Name="EditTimePercent" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Mitu protsenti on aeg pikem (+) või lühem (−): nt +38, −10 või 0. „+” ja „%” võib kirjutada, koma või punkt. Kordaja täitub ise (1 + % / 100). Lubatud −80 … +400 %."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Kordaja" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3" ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
-                                    <TextBox x:Name="EditTimeMultiplier" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                    <TextBox x:Name="EditTimeMultiplier" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Lõikeaja kordaja selle masina kõigile aegadele (nt 1,38 = 38 % pikem), et aeg vastaks TruTopsile/tegelikkusele. 1,00 = muutmata; lubatud 0,2…5,0. Protsent täitub ise."/>
                                 </StackPanel>
                             </Grid>
                             <Border Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1"
-                                    CornerRadius="5" Padding="10,8,10,2" Margin="0,0,0,8">
+                                    CornerRadius="0" Padding="10,8,10,2" Margin="0,0,0,8">
                                 <StackPanel x:Name="TimeMultiplierHelp">
-                                    <TextBlock Text="Mis see on?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,1"/>
-                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6"
+                                    <TextBlock Text="Mis see on?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,1"/>
+                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Parandus selle masina kõigile lõikeaegadele (LTT tabel, BySofti kalibreering, arvutuslik aeg), et Calculaatori aeg vastaks TruTopsile või tegelikule ajale. Sisesta protsent või kordaja – teine täitub ise."/>
-                                    <TextBlock Text="Kuidas mõjub?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,1"/>
-                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6"
+                                    <TextBlock Text="Kuidas mõjub?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,1"/>
+                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Masinaaeg × kordaja. +38 % (kordaja 1,38) teeb aja 38 % pikemaks, −10 % (0,90) 10 % lühemaks. Mõjub Monitori ekspordi aegadele (veerud C ja D), nestingu koguajale, detaili ajale ja hinnale (kui hinnad on sees). LTT aja korrektsioon (ainult LTT ajad) rakendub enne seda."/>
-                                    <TextBlock Text="Kuidas arvutada?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,1"/>
-                                    <TextBlock x:Name="TimeMultiplierHowTo" Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6"
+                                    <TextBlock Text="Kuidas arvutada?" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,1"/>
+                                    <TextBlock x:Name="TimeMultiplierHowTo" Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"
                                                Text="Õige aeg / Calculaatori aeg. Nt TruTops 0,40 min, Calculaator 0,29 min → 0,40 / 0,29 = 1,38 → +38 %. Võta mitme detaili koguaeg, mitte üks ümardatud aeg."/>
-                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6" FontWeight="SemiBold"
+                                    <TextBlock Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" FontWeight="SemiBold"
                                                Text="0 % / kordaja 1,00 = parandust pole."/>
                                 </StackPanel>
                             </Border>
@@ -272,21 +272,21 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Õige aeg (min)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"
                                                ToolTip="TruTopsi või tegelikult mõõdetud aeg minutites (parem mitme detaili koguaeg)."/>
-                                    <TextBox x:Name="EditTimeCorrectMin" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                    <TextBox x:Name="EditTimeCorrectMin" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Calculaatori aeg (min)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"
                                                ToolTip="Calculaatori aeg samadele detailidele minutites, kui kordaja on 1,00 (parandus pole veel sees)."/>
-                                    <TextBox x:Name="EditTimeCalcMin" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                    <TextBox x:Name="EditTimeCalcMin" Height="32" FontSize="12.5" Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                                 </StackPanel>
                             </Grid>
                             <Button x:Name="BtnCalcTimeMultiplier" Content="Arvuta kordaja" Style="{StaticResource MBtn}" Margin="0,2,0,4" HorizontalAlignment="Left"
                                     Click="BtnCalcTimeMultiplier_Click" ToolTip="Kordaja = õige aeg / Calculaatori aeg (ümardatud 2 kohani); täidab protsendi ja kordaja välja."/>
-                            <TextBlock x:Name="TxtTimeCalcStatus" Text="" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="10.5" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtTimeCalcStatus" Text="" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,8"/>
 
                             <!-- TruTops LTT seos: lõikeaeg tuleb LTT tabelist ainult siin seotud grupi ja võimsuse ridadest -->
                             <Border Height="1" Background="{DynamicResource Theme.Background.E8EDF4}" Margin="0,4,0,10"/>
-                            <TextBlock Text="TRUTOPS LTT (lõikeparameetrid)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"
+                            <TextBlock Text="TRUTOPS LTT (lõikeparameetrid)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
                                        ToolTip="Lõikeaeg arvutatakse TruTopsi tehnoloogiatabelist (Lõikeparameetrid leht), kui masin on siin seotud LTT grupi ja võimsusega. Seotud masinal on LTT esimene allikas, BySofti kalibreering ja tehnoloogiareeglid on tagavara."/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -324,38 +324,38 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Nurga kiirendus m/s²" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditLttAccel" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Iga nurk (suunamuutus ≥ 20°) ja kontuuri algus/lõpp maksab v/a sekundit (täispeatus). Sobitatud TruTopsi järgi: 1,8 (13 m/min juures ≈ 0,12 s nurga kohta). LTT tabeli enda kiirendus (6–10) alahindab nurki 3–6×."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Kontuuri lisaaeg s" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditLttOverhead" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Lisaaeg iga kontuuri (välispiir, auk) kohta sekundites. Sobitusel parim 0."/>
                                 </StackPanel>
                             </Grid>
                             <CheckBox x:Name="EditLttEnabled" Content="LTT aeg lubatud" Margin="0,0,0,6"
                                       Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="12.5"
                                       ToolTip="Välja lülitatud: masin arvutab aja nagu enne (BySofti kalibreering / tehnoloogiareeglid), seos jääb alles."/>
-                            <TextBlock x:Name="TxtLttStatus" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtLttStatus" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
                             <!-- TruTops Calculate: aktiivsusfaktor (kulule, mitte ajale) ja LTT aja korrektsioon (machines.json activity_factor, ltt_time_correction_pct) -->
                             <StackPanel x:Name="TruTopsCalculatePanel">
                                 <Border Height="1" Background="{DynamicResource Theme.Background.E8EDF4}" Margin="0,4,0,10"/>
-                                <TextBlock Text="TRUTOPS CALCULATE (aktiivsus ja aja korrektsioon)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"
+                                <TextBlock Text="TRUTOPS CALCULATE (aktiivsus ja aja korrektsioon)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
                                            ToolTip="TruTops Calculate'i andmebaasi analüüs (25.09): aktiivsusfaktor (Tätigkeitsfaktor, STAR12/FIBER1 50 %) ei skaleeri lõikeaega – 20 TB Works detaili järgi TruTopsi aeg = LTT aeg × 1,0. Aja muutmiseks on eraldi korrektsioon, mida Monitori eksport hoiatusega näitab."/>
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Aktiivsusfaktor %" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditActivityFactor" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="TruTops Calculate'i Tätigkeitsfaktor: kui suure osa masinaajast on operaator seotud. Mõjutab operaatori kulu, ei muuda lõikeaega (kontrollitud 20 TB Works detailiga: STAR12 50 % → aeg = LTT aeg × 1,0)."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="LTT aja korrektsioon %" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditLttTimeCorrection" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Korrutab LTT lõikeaega. 100 = TruTopsi aeg; muu väärtus muudab Monitori xlsx ajad TruTopsist erinevaks."/>
                                     </StackPanel>
                                 </Grid>
@@ -364,14 +364,14 @@
                             <!-- Inimfaktor: operaatori käsitsemisajad (machines.json handling_*), Jüri 25.09 – lehe kohta minutites, detaili kohta sekundites -->
                             <StackPanel x:Name="HumanFactorPanel">
                                 <Border Height="1" Background="{DynamicResource Theme.Background.E8EDF4}" Margin="0,4,0,10"/>
-                                <TextBlock Text="INIMFAKTOR (käsitsemisajad)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"
+                                <TextBlock Text="INIMFAKTOR (käsitsemisajad)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
                                            ToolTip="Operaatori käsitsemisajad, mis ei ole lõikeaeg: lehe kohta (pealepanek, mahavõtt + restvõre, laua puhastus, paleti vahetus) ja detaili kohta (sorteerimine). TruTops Calculate'is on samad ajad töökoha küljes (Beladen / Entladen / Restgitter / Palettenwechsel), FinEstil 0. Näidatakse Nestingu statistikas ja PDF-is eraldi reana; Monitori xlsx aegadesse läheb ainult Seadete lülitiga."/>
                                 <!-- 2.7.16: human_factor.json laetud → ainult lugemiseks, muutmine Seadete vahekaardil „Lõikeaeg ja inimfaktor” -->
                                 <StackPanel x:Name="HumanFactorReadOnlyPanel" Visibility="Collapsed" Margin="0,0,0,8">
-                                    <TextBlock x:Name="TxtHumanFactorMode" Text="" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,3"
+                                    <TextBlock x:Name="TxtHumanFactorMode" Text="" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,3"
                                                Foreground="{DynamicResource Theme.Foreground.475569}"/>
                                     <TextBlock Text="Inimfaktori ajad on human_factor.json-is ja neid muudetakse Seadetes; siin on need ainult lugemiseks."
-                                               FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,3" Foreground="{DynamicResource Theme.Foreground.6B7280}"/>
+                                               FontSize="11" TextWrapping="Wrap" Margin="0,0,0,3" Foreground="{DynamicResource Theme.Foreground.6B7280}"/>
                                     <Button x:Name="BtnOpenCutTimeSettings" Content="Seaded → Lõikeaeg ja inimfaktor" Click="BtnOpenCutTimeSettings_Click"
                                             HorizontalAlignment="Left" Cursor="Hand" FontSize="11.5" Foreground="{DynamicResource Theme.Foreground.1570C8}"
                                             ToolTip="Avab Seadete vahekaardi „Lõikeaeg ja inimfaktor” valitud masinaga.">
@@ -393,13 +393,13 @@
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Lehe pealepanek min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditHandlingLoad" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Toorlehe masinale panek, minutit iga füüsilise lehe kohta (TruTops Beladen). 0 = ei arvestata."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Lehe mahavõtt + restvõre min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditHandlingUnload" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Lõigatud lehe mahavõtt ja restvõre eemaldus, minutit lehe kohta (TruTops Entladen + Restgitter-Entnahme)."/>
                                     </StackPanel>
                                 </Grid>
@@ -408,13 +408,13 @@
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Laua puhastus min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditHandlingClean" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Lõikelaua (restide) puhastus, minutit lehe kohta."/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Paleti/laua vahetus min" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditHandlingPallet" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Paleti või vahetuslaua vahetus, minutit lehe kohta (TruTops Palettenwechsel)."/>
                                     </StackPanel>
                                 </Grid>
@@ -423,39 +423,39 @@
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Detaili käsitsemine s/tk" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                         <TextBox x:Name="EditHandlingPerPart" Height="32" FontSize="12.5" Padding="8,4"
-                                                 Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                                 Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                                  ToolTip="Detaili lehelt võtmine ja sorteerimine, SEKUNDIT iga tüki kohta. Kalkulatsiooni hinnajaotuses rida „Inimfaktor” (min tüki kohta)."/>
                                     </StackPanel>
-                                    <TextBlock Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6" TextWrapping="Wrap" FontSize="10.5" Foreground="{DynamicResource Theme.Foreground.6B7280}"
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource Theme.Foreground.6B7280}"
                                                Text="Töö inimfaktor = lehti × (pealepanek + mahavõtt + puhastus + palett) + detaile × s/tk. Lõikeaega ei muuda."/>
                                 </Grid>
                             </StackPanel>
 
                             <!-- TruTopsi masin (Jüri Masinagruppid.xlsx): kirjeldav seos, millest LTT grupp ja võimsus tulevad -->
                             <Border Height="1" Background="{DynamicResource Theme.Background.E8EDF4}" Margin="0,4,0,10"/>
-                            <TextBlock Text="TRUTOPSI MASIN (Masinagruppid.xlsx)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"
+                            <TextBlock Text="TRUTOPSI MASIN (Masinagruppid.xlsx)" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"
                                        ToolTip="Jüri tabel Masinagruppid.xlsx: Nimetus1 = TruTopsi masin, Nimetus2 = laseriallikas (sellest LTT võimsus), Id = TruTopsi masina id, Gruppi id = LTT grupp. Kirjeldav – aega arvutab ülal olev LTT grupp ja võimsus. „Impordi…” xlsx-failist uuendab need väljad."/>
                             <TextBlock Text="TruTopsi masin (Nimetus1)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                             <TextBox x:Name="EditTruTopsMachine" Height="32" Margin="0,0,0,8" FontSize="12.5"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Laseriallikas (Nimetus2)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditTruTopsLaser" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Nt TruDisk 8000, TruFlow 5000 – arv on LTT võimsus vattides."/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="TruTopsi masina id" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                                     <TextBox x:Name="EditTruTopsId" Height="32" FontSize="12.5" Padding="8,4"
-                                             Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                             Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                              ToolTip="Täisarv (nt 10053) või tühi."/>
                                 </StackPanel>
                             </Grid>
                             <TextBlock Text="Märkus" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,3"/>
                             <TextBox x:Name="EditNotes" MinHeight="48" Margin="0,0,0,8" FontSize="12" TextWrapping="Wrap" AcceptsReturn="True"
-                                     Padding="8,4" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                                     Padding="8,4" Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                                      ToolTip="Vaba märkus (machines.json „notes”), nt „kontrollida” – tunnimäär on kopeeritud, mitte kinnitatud."/>
 
                             <CheckBox x:Name="EditTwinLine" Content="Masin tohib TwinLine'i (ühislõiget)" Margin="0,4,0,0"
@@ -468,13 +468,13 @@
                                        FontSize="11.5" Margin="0,0,0,6" HorizontalAlignment="Center"/>
 
                             <!-- Save button -->
-                            <Button x:Name="BtnSaveMachine" Height="36" FontSize="13" FontWeight="SemiBold"
+                            <Button x:Name="BtnSaveMachine" Height="36" FontSize="13"
                                     Background="{DynamicResource Theme.Background.1570C8}" Foreground="{DynamicResource Theme.Foreground.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.1264B3}"
                                     BorderThickness="1" Cursor="Hand" Click="BtnSaveMachine_Click">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                                 Padding="{TemplateBinding Padding}">
                                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>

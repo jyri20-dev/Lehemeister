@@ -14,7 +14,7 @@ public static partial class UiLanguage
         ["Alt parem"] = "Bottom right",
         ["Üleval parem"] = "Top right",
         ["Alt vasak (vaikimisi)"] = "Bottom left (default)",
-        ["DETAILIDE LADUMISE SUUND · JÄÄK JÄÄB · ALGUSE NURK"] = "PART LAYING DIRECTION · REMNANT AT · START CORNER",
+        ["Detailide ladumise suund · jääk jääb · alguse nurk"] = "Part laying direction · remnant at · start corner",
         ["Ladumine algab alt vasakult."] = "Laying starts from bottom left.",
         ["Ladumise suund, alguse nurk, pööramine ja jäägi äralõige piltidega."] =
             "Laying direction, start corner, rotation and remnant cut-off with pictures.",

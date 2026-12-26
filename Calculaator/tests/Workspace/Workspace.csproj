@@ -15,6 +15,7 @@
     <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
     <Compile Include="../../src/Calculaator.Infrastructure/Services/NestingService.cs" Link="Linked/NestingService.cs" />
     <Compile Include="../../src/Calculaator.Infrastructure/Services/PackingSolverNestingService.cs" Link="Linked/PackingSolverNestingService.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/WorkspacePaths.cs" Link="Linked/WorkspacePaths.cs" />
     <!-- 27.10 korrastaja materjalikaustad: kausta lugeja (Must S355 / Corten / Roostevaba) ilma WPF-ita -->
     <Compile Include="../../src/Calculaator.App/Services/Sorter/SorterOutputFolder.cs" Link="Linked/SorterOutputFolder.cs" />
     <!-- 27.10 koguste tabel (Excel/CSV nimed ja kogused → detailid) ilma WPF-ita; ClosedXML sama versioon mis App-is -->

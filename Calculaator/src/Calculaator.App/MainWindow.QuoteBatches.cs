@@ -79,7 +79,7 @@ namespace FinestSteelCalculator.App.Wpf
         /// <summary>Partii materjali võti valikute järgi (rühm, mark, seisund, paksus; paksuseta partiil sama margi esimene), muidu esimese rea materjal.</summary>
         private static string BatchMaterialKey(ProjectFile snap, IReadOnlyList<CalcRowItem> rows)
         {
-            var candidates = SharedState.Materials.Where(m => (m.GroupLabel ?? string.Empty) == (snap.SelectedMaterialGroup ?? string.Empty)
+            var candidates = SharedState.ChosenFirst(snap.SelectedMaterialKey ?? string.Empty).Where(m => (m.GroupLabel ?? string.Empty) == (snap.SelectedMaterialGroup ?? string.Empty)
                 && MaterialSelection.MatchesDisplay(m, snap.SelectedMaterialMark, snap.SelectedMaterialTemper)).ToList();
             var material = snap.SelectedThicknessMm is double t
                 ? candidates.FirstOrDefault(m => Math.Abs(m.ThicknessMm - t) < 0.001)
@@ -116,7 +116,7 @@ namespace FinestSteelCalculator.App.Wpf
                 }
                 if (SharedState.ActiveBatchIndex != 0) ActivateBatch(0);
             }
-            if (_sharedJob != null) { EndSharedJob(); Title = CurrentBrandName; }   // pakkumise read asendasid ühise töö
+            StartUnnamedWork();                                 // pakkumise read asendasid senise projekti või ühise töö
             SetActivePage(BtnNesting, "Calculaator", _nestPage);
             PopulateClientNav();
             _batchListSignature = string.Empty;
@@ -151,14 +151,7 @@ namespace FinestSteelCalculator.App.Wpf
             if (plan == null && !string.IsNullOrWhiteSpace(group.WorkPlanName))
                 problems.Add(Tr($"töökava „{group.WorkPlanName}” pole", $"work plan „{group.WorkPlanName}” not found"));
             var material = SharedState.Materials.FirstOrDefault(m => m.Key == group.MaterialKey);
-            if (material != null)
-            {
-                SharedState.SelectedMaterialGroup = material.GroupLabel ?? string.Empty;
-                SharedState.SelectedMaterialMark = MaterialSelection.DisplayGrade(material);
-                SharedState.SelectedMaterialTemper = MaterialSelection.Temper(material.Mark);
-                SharedState.SelectedMaterialFilm = MaterialSelection.HasFilm(material);
-                SharedState.SelectedMaterialAnodized = MaterialSelection.IsAnodized(material);
-            }
+            if (material != null) SharedState.ChooseMaterial(material);
             else if (group.MaterialKey.Length > 0)
                 problems.Add(Tr($"materjali „{group.MaterialKey}” pole materjalide tabelis", $"material „{group.MaterialKey}” is not in the materials table"));
             SharedState.SelectedThicknessMm = group.ThicknessMm is > 0 ? group.ThicknessMm : null;

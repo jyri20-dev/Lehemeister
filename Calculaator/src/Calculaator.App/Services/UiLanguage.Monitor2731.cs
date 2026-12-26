@@ -13,7 +13,7 @@ public static partial class UiLanguage
             "Creates a quote in Monitor directly through the API (the same rows as the Monitor XLSX). Connection: Settings → Monitor ERP.",
         ["Ekspordi menüü „Saada Monitori (pakkumine)…” loob Monitori pakkumise otse API kaudu – XLSX faili ei pea käsitsi importima. Monitori API kirjutamiseks on vaja Monitor ERP API (Full Access) litsentsi ja igale integratsiooni kasutajale API kasutajalitsentsi (küsi Monitori müügist, sales@monitor.se). Soovitatav on eraldi API kasutaja, kellel on õigused kliente ja artikleid vaadata, artikleid luua ning pakkumisi luua ja muuta."] =
             "The Export menu item „Send to Monitor (quote)…” creates the Monitor quote directly through the API – no XLSX file has to be imported by hand. Writing through the Monitor API needs the Monitor ERP API (Full Access) licence and an API user licence for every user of the integration (ask Monitor sales, sales@monitor.se). A separate API user is recommended, with rights to view customers and parts, create parts and create and modify quotes.",
-        ["ÜHENDUS"] = "CONNECTION",
+        ["Ühendus"] = "Connection",
         ["Server"] = "Server",
         ["Monitori serveri nimi või IP-aadress, ilma https:// ja pordita."] = "Monitor server name or IP address, without https:// and the port.",
         ["Port"] = "Port",
@@ -32,7 +32,7 @@ public static partial class UiLanguage
             "A Monitor user can have only one active session. On: logging in closes this user's session elsewhere (e.g. someone's open Monitor). Off: logging in may fail while the user is logged in elsewhere.",
         ["Monitori server kasutab isetehtud sertifikaati: vajuta „Usalda sertifikaati”, võrdle sõrmejälge Monitori serveri omaga ja kinnita. Hiljem ühendatakse ainult sama sertifikaadiga serveriga."] =
             "The Monitor server uses a self-signed certificate: press „Trust certificate”, compare the fingerprint with the Monitor server's and confirm. Afterwards only a server with the same certificate is connected.",
-        ["PAKKUMISE READ"] = "QUOTE ROWS",
+        ["Pakkumise read"] = "Quote rows",
         ["Tundmatu artikli korral"] = "When the part is unknown",
         ["Lisa vabateksti reana (artiklit ei looda)"] = "Add as a free-text row (no part is created)",
         ["Loo uus artikkel"] = "Create a new part",

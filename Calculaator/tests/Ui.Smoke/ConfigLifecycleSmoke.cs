@@ -133,9 +133,9 @@ sealed class ConfigLifecycleSmoke : ISmokeSection
                   && ((CheckBox)upgrade.FindName("ChkSetCutTimeSourceAuto")).IsChecked == true,
                 "config upgrade dialog: per machine 2.7.16 / 2.7.15 radio buttons (known machine 2.7.16, unknown keeps its 2.7.15), cut time source offer checked");
             var impactTexts = LogicalDescendants((Grid)upgrade.FindName("ImpactTable")).OfType<TextBlock>().Select(t => t.Text).ToList();
-            var impactHead = LogicalDescendants(upgrade).OfType<TextBlock>().FirstOrDefault(t => t.Text.StartsWith("MÕJU MONITORI AEGADELE", StringComparison.Ordinal));
+            var impactHead = LogicalDescendants(upgrade).OfType<TextBlock>().FirstOrDefault(t => t.Text.StartsWith("Mõju Monitori aegadele", StringComparison.Ordinal));
             check(new[] { "BtnApply", "BtnSkip", "BtnRestoreOld" }.All(n => upgrade.FindName(n) is Button)
-                  && impactHead?.Text == "MÕJU MONITORI AEGADELE (MÕÕDETUD)" && ((Grid)upgrade.FindName("ImpactTable")).RowDefinitions.Count == 8
+                  && impactHead?.Text == "Mõju Monitori aegadele (mõõdetud)" && ((Grid)upgrade.FindName("ImpactTable")).RowDefinitions.Count == 8
                   && new[] { "0,56 (−44 %)", "0,94 (−6 %)", "0,79 (−21 %)", "1,04 (+4 %)", "0,82 (−18 %)", "1,01 (+1 %)", "1,00" }.All(impactTexts.Contains)
                   && impactTexts.Contains("Laser 1, koos ltt_lst.json-iga") && impactTexts.Contains("Laser 1, ilma ltt_lst.json-ita")
                   && !impactTexts.Any(t => t.StartsWith("≈", StringComparison.Ordinal))

@@ -8,7 +8,7 @@ public static partial class UiLanguage
 {
     private static readonly Dictionary<string, string> English2731Export = new(StringComparer.Ordinal)
     {
-        ["EKSPORDI KAUST (SEE ARVUTI)"] = "EXPORT FOLDER (THIS COMPUTER)",
+        ["Ekspordi kaust (see arvuti)"] = "Export folder (this computer)",
         ["Monitori XLSX ja Kalkulatsiooni Excel salvestatakse siia küsimata. Failinimi on klient ja kuupäev-kellaaeg; olemasolevat faili üle ei kirjutata. Valik kehtib ainult selles arvutis."] =
             "The Monitor XLSX and the Calculation Excel are saved here without asking. The file name is the customer and the date and time; an existing file is never overwritten. The choice applies to this computer only.",
         ["Vali…"] = "Choose…",

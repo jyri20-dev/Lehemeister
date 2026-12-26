@@ -149,15 +149,11 @@ namespace FinestSteelCalculator.App.Wpf
                 MessageBox.Show(Tr("Oota, kuni pesitus lõpetab arvutamise.", "Wait until nesting has finished."));
                 return false;
             }
-            if (SharedState.CalcRows.Count == 0 && !SharedState.HasMultipleBatches) return true;
-            return MessageBox.Show(
-                Tr("Sulgedes läheb salvestamata kalkulaatori töö kaotsi. Kas sulged Lehemeistri?",
-                    "Unsaved calculator work will be lost. Close Lehemeister?"),
-                "Lehemeister", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            return ConfirmClosing(Tr("Sulge Lehemeister", "Close Lehemeister"));   // 2.7.33: salvestatud tööd ei küsita; saab ka kohe salvestada
         }
 
-        /// <summary>Kogu töö asendamise eeldus (projekti avamine, uus töö, pakkumise laadimine): nesting ei arvuta ja mitme partii korral
-        /// kinnitab kasutaja, et teised partiid kaovad. false = jäta pooleli, midagi pole muudetud.</summary>
+        /// <summary>Kogu töö asendamise eeldus (projekti või ühise töö avamine, taastamine, pakkumise laadimine): nesting ei arvuta ja
+        /// salvestamata tööl (ka ühe partiiga) valib kasutaja Salvesta, Jätka või Tühista. false = jäta pooleli, midagi pole muudetud.</summary>
         public bool ConfirmReplaceWork(string action)
         {
             if (_nestPage.IsBusy || _nestAllRunning || _switchingBatch)
@@ -166,10 +162,7 @@ namespace FinestSteelCalculator.App.Wpf
                     Tr("Partiid", "Batches"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
-            if (!SharedState.HasMultipleBatches) return true;
-            return MessageBox.Show(Tr($"{action} asendab kogu töö: kõik {SharedState.Batches.Count} partiid (detailid ja nestingud) lähevad kaotsi, kui neid pole projektina salvestatud.\n\nJätka?",
-                    $"{action} replaces the whole job: all {SharedState.Batches.Count} batches (parts and nestings) are lost unless saved as a project.\n\nContinue?"),
-                Tr("Partiid", "Batches"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            return ConfirmUnsaved(action);
         }
 
         /// <summary>Jäädvustab aktiivse partii: valikud, read, nesting (projektifaili kujul) ning elavad read ja lehed.</summary>
@@ -197,7 +190,7 @@ namespace FinestSteelCalculator.App.Wpf
             if (index == SharedState.ActiveBatchIndex && captureCurrent) return true;
             if (_switchingBatch || _nestPage.IsBusy) { CanSwitchBatch(); return false; }
             int previous = SharedState.ActiveBatchIndex;
-            bool ok = false;
+            bool ok = false, clean = !HasUnsavedWork;
             _switchingBatch = true;
             try
             {
@@ -219,6 +212,7 @@ namespace FinestSteelCalculator.App.Wpf
                     Tr("Partiid", "Batches"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { _switchingBatch = false; }
+            if (clean) _savedState = WorkState();                // partii avamine ise ei ole muudatus (read tulevad failist elavaks)
             _batchListSignature = string.Empty;
             RefreshBatchList();
             UpdateStatBar();
@@ -275,6 +269,7 @@ namespace FinestSteelCalculator.App.Wpf
                 SelectedMaterialFilm = current.SelectedMaterialFilm,
                 SelectedMaterialAnodized = current.SelectedMaterialAnodized,
                 SelectedMaterialTemper = current.SelectedMaterialTemper,
+                SelectedMaterialKey = current.SelectedMaterialKey,
                 SelectedThicknessMm = null,
                 PrimarySheetSizeText = current.PrimarySheetSizeText,
                 SecondarySheetSizeText = current.SecondarySheetSizeText,

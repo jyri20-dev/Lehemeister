@@ -12,7 +12,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="SInput" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -23,7 +23,7 @@
             <Setter Property="Width" Value="150"/>
         </Style>
         <Style x:Key="SCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="Height" Value="34"/>
@@ -31,8 +31,8 @@
             <Setter Property="FontSize" Value="13"/>
         </Style>
         <Style x:Key="SSection" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,16,0,8"/>
             
@@ -52,7 +52,7 @@
                             <Rectangle x:Name="FocusRing" Margin="-4" RadiusX="10" RadiusY="10" StrokeThickness="1.5" StrokeDashArray="3 2"
                                        Stroke="{DynamicResource Theme.Named.AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/>
                             <Border x:Name="Card" Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
-                                    BorderThickness="2" CornerRadius="8" Padding="14,12" SnapsToDevicePixels="True">
+                                    BorderThickness="2" CornerRadius="0" Padding="14,12" SnapsToDevicePixels="True">
                                 <Grid>
                                     <ContentPresenter/>
                                     <Grid Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -96,14 +96,14 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Named.BgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.Named.BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="8,6"/>
             <Setter Property="Margin" Value="0,12,0,0"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
             <Setter Property="Focusable" Value="False"/>
         </Style>
         <Style x:Key="PvMuted" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Named.MutedBrush}"/>
         </Style>
@@ -127,12 +127,12 @@
         </Style>
         <Style x:Key="PvChip" TargetType="Border">
             <Setter Property="Padding" Value="5,0"/>
-            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
             <Setter Property="Background" Value="{DynamicResource Theme.Named.RowAltBrush}"/>
         </Style>
         <Style x:Key="PvChipText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Named.Text2Brush}"/>
         </Style>
         <Style x:Key="SRow" TargetType="Grid">
@@ -153,7 +153,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -203,57 +203,19 @@
                 </ControlTemplate>
             </TabControl.Template>
             <TabControl.Resources>
-                <Style TargetType="TabItem">
+                <!-- Sama välimus nagu App.xaml TabItem (avatud sakk täidetud), ainult laiem. -->
+                <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
                     <Setter Property="FontSize" Value="13"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                    <Setter Property="Padding" Value="18,9"/>
-                    <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.334155}"/>
-                    <Setter Property="Background" Value="{DynamicResource Theme.Background.EDF3FA}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D8E2EF}"/>
-                    <!-- Oma mall: Windowsi vaikemall joonistab valitud vahekaardi alati valgeks (tumedas teemas valge taust ja hele tekst,
-                         loetamatu) ning osutamisel heleda taustaga. Siin tulevad kõik värvid teemast. -->
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="TabItem">
-                                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="1,1,1,0" SnapsToDevicePixels="True">
-                                    <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center" RecognizesAccessKey="True" Focusable="False"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <MultiTrigger>
-                                        <MultiTrigger.Conditions>
-                                            <Condition Property="IsMouseOver" Value="True"/>
-                                            <Condition Property="IsSelected" Value="False"/>
-                                        </MultiTrigger.Conditions>
-                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.Tab.HoverBackground}"/>
-                                    </MultiTrigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Panel.ZIndex" Value="1"/>
-                                        <Setter TargetName="Bd" Property="Margin" Value="0,0,0,-1"/>
-                                    </Trigger>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Opacity" Value="0.5"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.0C5DB0}"/>
-                            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
-                        </Trigger>
-                    </Style.Triggers>
+                    <Setter Property="Padding" Value="16,8"/>
                 </Style>
             </TabControl.Resources>
             <TabItem Header="Üldine ja hinnastamine">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Margin="16,16,16,30">
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6" Padding="18,14">
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="18,14">
                         <StackPanel>
-                            <TextBlock Text="ÜLDISED" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
-                            <CheckBox x:Name="ChkSkipFinalCheckPrompt" Content="Ära küsi enne jätkamist kalkulatsiooni kontrolli kinnitust" Margin="0,0,0,12" Checked="OnChanged" Unchecked="OnChanged"/>
+                            <TextBlock Text="Üldised" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="ChkSkipFinalCheckPrompt" Content="Ära küsi enne jätkamist kalkulatsiooni kontrolli kinnitust (vead näidatakse alati)" Margin="0,0,0,12" Checked="OnChanged" Unchecked="OnChanged"/>
 
                             <Grid Style="{StaticResource SRow}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -267,7 +229,7 @@
                             </Grid>
                             <!-- Jüri 18.11: detailide nimekirja vaade (hübriid / nagu TruTops) on oma vahekaardil „Paigutused” koos eelvaatega. -->
 
-                            <TextBlock Text="HINNAKUJUNDUS" Style="{StaticResource SSection}"/>
+                            <TextBlock Text="Hinnakujundus" Style="{StaticResource SSection}"/>
 
                             <Grid Style="{StaticResource SRow}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -303,9 +265,9 @@
 
                             <!-- Formula card -->
                             <Border Background="{DynamicResource Theme.Background.F0F9FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BAE6FD}" BorderThickness="1"
-                                    CornerRadius="5" Padding="14,10" Margin="0,10,0,0">
+                                    CornerRadius="0" Padding="14,10" Margin="0,10,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="HINNA VALEM" Foreground="{DynamicResource Theme.Foreground.0369A1}" FontSize="10" FontWeight="Bold" Margin="0,0,0,6"/>
+                                    <TextBlock Text="Hinna valem" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
                                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.0C4A6E}" FontSize="11.5" LineHeight="18">
                                         <Run Text="1."/>
                                         <Run Text=" Materjal = pind × €/m² + kaal × €/kg"/>
@@ -320,10 +282,10 @@
                             </Border>
                         </StackPanel>
                     </Border>
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6"
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0"
                             Padding="18,14" Margin="0,14,0,0">
                         <StackPanel>
-                            <TextBlock Text="FIRMA ANDMED PDF-ARUANDEL" Style="{StaticResource SSection}" Margin="0,0,0,10"/>
+                            <TextBlock Text="Firma andmed PDF-aruandel" Style="{StaticResource SSection}" Margin="0,0,0,10"/>
                             <TextBlock Text="Siia sisestatud andmed ja logo ilmuvad kliendile prinditava nestingu PDF-i päises."
                                        Foreground="{DynamicResource Theme.Foreground.64748B}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                             <Grid Style="{StaticResource SRow}">
@@ -391,9 +353,9 @@
             <TabItem Header="Nesting ja eksport">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Margin="16,16,16,30">
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6" Padding="18,14">
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="18,14">
                         <StackPanel>
-                            <TextBlock Text="NESTING" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
+                            <TextBlock Text="Nesting" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
 
                             <Grid Style="{StaticResource SRow}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -461,7 +423,7 @@
                                           Foreground="{DynamicResource Theme.Foreground.374151}" Checked="OnChanged" Unchecked="OnChanged"/>
                             </Grid>
 
-                            <TextBlock Text="MASINATE KIIRUSED" Style="{StaticResource SSection}"/>
+                            <TextBlock Text="Masinate kiirused" Style="{StaticResource SSection}"/>
                             <Grid Style="{StaticResource SRow}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Kiirliikumine (mm/min)" Style="{StaticResource SLabel}"/>
@@ -469,10 +431,10 @@
                             </Grid>
                             <!-- 2.7.16: LTT KK/MK tegur (ltt_kk_factor, ltt_mk_factor), lõikeaja allikas (RbCutTime*) ja inimfaktori lülitid
                                  (ChkHumanFactor*) on vahekaardil „Lõikeaeg ja inimfaktor” (CutTimeHumanFactorTab). -->
-                            <TextBlock Text="LÕIKEAJA ALLIKAS JA INIMFAKTOR" Style="{StaticResource SSection}"/>
+                            <TextBlock Text="Lõikeaja allikas ja inimfaktor" Style="{StaticResource SSection}"/>
                             <TextBlock Text="Lõikeaja allikas, masinate järjekord, lõikeaja profiil 2.7.16 / 2.7.15, TRUMPFi ja BySofti parameetrid, inimfaktor ja lõppkontroll on vahekaardil „Lõikeaeg ja inimfaktor”."
                                        Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                            <TextBlock Text="MONITOR EKSPORT" Style="{StaticResource SSection}"/>
+                            <TextBlock Text="Monitor eksport" Style="{StaticResource SSection}"/>
                             <Grid Style="{StaticResource SRow}">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Ettevõtte/kliendi nimi (veerg H)" Style="{StaticResource SLabel}"
@@ -482,7 +444,7 @@
                             <!-- 27.10: Monitori failide ekspordi kaust selles arvutis – %LocalAppData%\FinestSteelCalculator\local.json, mitte settings.json
                                  (võrgukettal paigalduse korral ühine). Loogika: SettingsPage.ExportFolder.cs, Services/MonitorExportSaver.cs. -->
                             <StackPanel x:Name="ExportFolderPanel" Loaded="ExportFolderPanel_Loaded">
-                                <TextBlock Text="EKSPORDI KAUST (SEE ARVUTI)" Style="{StaticResource SSection}"/>
+                                <TextBlock Text="Ekspordi kaust (see arvuti)" Style="{StaticResource SSection}"/>
                                 <TextBlock Text="Monitori XLSX ja Kalkulatsiooni Excel salvestatakse siia küsimata. Failinimi on klient ja kuupäev-kellaaeg; olemasolevat faili üle ei kirjutata. Valik kehtib ainult selles arvutis."
                                            Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <TextBox x:Name="TxtExportFolder" Style="{StaticResource SInput}" Width="Auto" HorizontalAlignment="Stretch" IsReadOnly="True" Margin="0,0,0,8"/>
@@ -510,9 +472,9 @@
             <TabItem Header="Server ja failid">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Margin="16,16,16,30">
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6" Padding="18,14" Margin="0,0,0,14">
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="18,14" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="SERVER JA ANDMEALLIKAS" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
+                            <TextBlock Text="Server ja andmeallikas" Style="{StaticResource SSection}" Margin="0,0,0,8"/>
                             <TextBlock Text="Ühised: kliendid, masinad, materjalid, tehnoloogiad, kalibreering ja inimfaktori andmed. Ka lõikeaja allikate järjekord ja aja arvestuse põhiseaded on ühised. Projektid, pakkumised ning selle arvuti kuva- ja kaustavalikud jäävad kohalikuks."
                                        FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
                             <TextBlock Text="Selle arvuti roll" Style="{StaticResource SLabel}" Margin="0,0,0,4"/>
@@ -556,12 +518,12 @@
                                        Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6" Padding="18,14">
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="18,14">
                         <StackPanel>
-                            <TextBlock Text="KONFIGURATSIOONIFAILID" Style="{StaticResource SSection}" Margin="0,0,0,10"/>
+                            <TextBlock Text="Konfiguratsioonifailid" Style="{StaticResource SSection}" Margin="0,0,0,10"/>
 
                             <Border Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1"
-                                    CornerRadius="5" Padding="12,8" Margin="0,0,0,12">
+                                    CornerRadius="0" Padding="12,8" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock Text="ConfigData kaust:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,4"/>
                                     <TextBlock x:Name="TxtConfigDir" Text="" Foreground="{DynamicResource Theme.Foreground.1570C8}"
@@ -579,9 +541,9 @@
 
                             <!-- 2.7.16 seadete pakett, vana paigalduse import, varukoopiad ja konfiguratsiooni uuendus (MainWindow.ConfigLifecycle) -->
                             <Border x:Name="ConfigLifecyclePanel" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-                                    BorderThickness="1" CornerRadius="5" Padding="12,10" Margin="0,0,0,12" Loaded="ConfigLifecyclePanel_Loaded">
+                                    BorderThickness="1" CornerRadius="0" Padding="12,10" Margin="0,0,0,12" Loaded="ConfigLifecyclePanel_Loaded">
                                 <StackPanel>
-                                    <TextBlock Text="SEADETE PAKETT JA VARUKOOPIAD" Style="{StaticResource SSection}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="Seadete pakett ja varukoopiad" Style="{StaticResource SSection}" Margin="0,0,0,6"/>
                                     <TextBlock Text="Kogu seadistus (masinad, seaded, inimfaktor, kalibreering, tehnoloogiad …) ühe zip-failina teise arvutisse või uude paigaldusse. Import näitab enne eelvaadet, kontrollib failid ja teeb kogu ConfigData kaustast varukoopia. Paroole ega serveri võtit paketis ei ole."
                                                Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                     <CheckBox x:Name="ChkPackageMaterials" IsChecked="True" FontSize="12.5" Margin="0,0,0,4"
@@ -646,9 +608,9 @@
                                 </ItemsControl.Items>
                             </ItemsControl>
 
-                            <TextBlock Text="LÕIKEKIIRUSE BAAS" Style="{StaticResource SSection}" Margin="0,12,0,8"/>
+                            <TextBlock Text="Lõikekiiruse baas" Style="{StaticResource SSection}" Margin="0,12,0,8"/>
                             <Border Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}" BorderThickness="1"
-                                    CornerRadius="5" Padding="12,10">
+                                    CornerRadius="0" Padding="12,10">
                                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.92400E}" FontSize="11.5" LineHeight="18">
                                     <Run Text="Baas: 24 kW Disk laser, N₂ gaas."/>
                                     <LineBreak/>
@@ -658,30 +620,30 @@
                                 </TextBlock>
                             </Border>
 
-                            <TextBlock Text="KLAVIATUURIKIIRTEED" Style="{StaticResource SSection}" Margin="0,12,0,8"/>
+                            <TextBlock Text="Klaviatuurikiirteed" Style="{StaticResource SSection}" Margin="0,12,0,8"/>
                             <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1"
-                                    CornerRadius="5" Padding="12,10">
+                                    CornerRadius="0" Padding="12,10">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="0" Padding="6,2" Margin="0,0,8,0">
                                             <TextBlock Text="Ctrl+S" FontFamily="Courier New" FontSize="11" Foreground="{DynamicResource Theme.Foreground.374151}"/>
                                         </Border>
                                         <TextBlock Text="Salvesta projekt" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="0" Padding="6,2" Margin="0,0,8,0">
                                             <TextBlock Text="Ctrl+O" FontFamily="Courier New" FontSize="11" Foreground="{DynamicResource Theme.Foreground.374151}"/>
                                         </Border>
                                         <TextBlock Text="Ava projekt" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="0" Padding="6,2" Margin="0,0,8,0">
                                             <TextBlock Text="Ctrl+↕ rull" FontFamily="Courier New" FontSize="11" Foreground="{DynamicResource Theme.Foreground.374151}"/>
                                         </Border>
                                         <TextBlock Text="Pööra valitud detaili (Nesting)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,8,0">
+                                        <Border Background="{DynamicResource Theme.Background.F3F4F6}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E7EB}" BorderThickness="1" CornerRadius="0" Padding="6,2" Margin="0,0,8,0">
                                             <TextBlock Text="Del" FontFamily="Courier New" FontSize="11" Foreground="{DynamicResource Theme.Foreground.374151}"/>
                                         </Border>
                                         <TextBlock Text="Eemalda valitud detail (Nesting)" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" VerticalAlignment="Center"/>
@@ -698,9 +660,9 @@
             <TabItem x:Name="TabLayouts" Header="Paigutused">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="900" HorizontalAlignment="Stretch" Margin="16,16,16,30">
-                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="6" Padding="18,14">
+                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="18,14">
                         <StackPanel>
-                            <TextBlock Text="DETAILIDE NIMEKIRJA VAADE" Style="{StaticResource SSection}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Detailide nimekirja vaade" Style="{StaticResource SSection}" Margin="0,0,0,4"/>
                             <TextBlock Text="Vali, kuidas vasakul olev detailide nimekiri partiisid ja detaile kuvab. Eelvaade näitab sama nimekirja mõlemas vaates; valik salvestub automaatselt ja nimekiri muutub kohe pärast salvestamist." Style="{StaticResource SCardText}" Margin="0,0,0,12"/>
                             <Grid MinWidth="560" Margin="4,4,4,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -711,7 +673,7 @@
                                         <TextBlock Text="Partiid (pink · materjal) on päistena, detailid nende all. Nool päise ees peidab või näitab partii detailid; täpp näitab nestingu olekut." Style="{StaticResource SCardText}"/>
                                         <Border Style="{StaticResource PvPreview}">
                                             <StackPanel>
-                                                <Border Padding="0,3,4,3" Margin="0,3,0,1" CornerRadius="4" BorderThickness="0,0,0,2" Background="{DynamicResource Theme.Named.AccentLightBrush}" BorderBrush="{DynamicResource Theme.Named.AccentBrush}">
+                                                <Border Padding="0,3,4,3" Margin="0,3,0,1" CornerRadius="0" BorderThickness="0,0,0,2" Background="{DynamicResource Theme.Named.AccentLightBrush}" BorderBrush="{DynamicResource Theme.Named.AccentBrush}">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                         <TextBlock Text="▾" Style="{StaticResource PvMuted}" HorizontalAlignment="Center"/>
@@ -741,7 +703,7 @@
                                                     <TextBlock Grid.Column="1" Text="Ribi-03" Style="{StaticResource PvName}"/>
                                                     <TextBlock Grid.Column="2" Text="8" Style="{StaticResource PvQty}"/>
                                                 </Grid>
-                                                <Border Padding="0,3,4,3" Margin="0,3,0,1" CornerRadius="4" BorderThickness="0,0,0,2" Background="{DynamicResource Theme.Named.RowAltBrush}" BorderBrush="{DynamicResource Theme.Named.RowAltBrush}">
+                                                <Border Padding="0,3,4,3" Margin="0,3,0,1" CornerRadius="0" BorderThickness="0,0,0,2" Background="{DynamicResource Theme.Named.RowAltBrush}" BorderBrush="{DynamicResource Theme.Named.RowAltBrush}">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                         <TextBlock Text="▸" Style="{StaticResource PvMuted}" HorizontalAlignment="Center"/>

@@ -2,217 +2,217 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Semantic brushes shared by all pages; curated blue (single accent) and semantic status palette; retained by tools/update_theme_palettes.py. -->
     <!-- Aktsendi tekst (aktiivne navigatsioon, lisatud lisatöö): heledal 5,9:1, tumedal 6:1. -->
-    <SolidColorBrush x:Key="Theme.AccentTextBrush" Color="#0D5BA3"/>
-    <SolidColorBrush x:Key="Theme.TableHeaderBrush" Color="#EAF2FA"/>
-    <SolidColorBrush x:Key="Theme.TableHeaderTextBrush" Color="#243E59"/>
-    <SolidColorBrush x:Key="Theme.TableHeaderBorderBrush" Color="#D9E3EE"/>
-    <SolidColorBrush x:Key="Theme.TableSelectedBrush" Color="#E3EFFC"/>
-    <SolidColorBrush x:Key="Theme.TableSelectedTextBrush" Color="#172B42"/>
-    <SolidColorBrush x:Key="Theme.TableHoverBrush" Color="#EDF5FC"/>
-    <SolidColorBrush x:Key="Theme.Background.0D1117" Color="#0D1117"/>
-    <SolidColorBrush x:Key="Theme.Background.0D5BA3" Color="#0D5BA3"/>
-    <SolidColorBrush x:Key="Theme.Background.0F172A" Color="#0F172A"/>
-    <SolidColorBrush x:Key="Theme.Background.111827" Color="#111827"/>
-    <SolidColorBrush x:Key="Theme.Background.1570C8" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.Background.15803D" Color="#15803D"/>
-    <SolidColorBrush x:Key="Theme.Background.161B22" Color="#161B22"/>
-    <SolidColorBrush x:Key="Theme.Background.16A34A" Color="#16A34A"/>
-    <SolidColorBrush x:Key="Theme.Background.1A2332" Color="#1A2332"/>
-    <SolidColorBrush x:Key="Theme.Background.1C2128" Color="#1C2128"/>
-    <SolidColorBrush x:Key="Theme.Background.1E293B" Color="#1E293B"/>
-    <SolidColorBrush x:Key="Theme.Background.1F2937" Color="#1F2937"/>
-    <SolidColorBrush x:Key="Theme.Background.28C840" Color="#28C840"/>
-    <SolidColorBrush x:Key="Theme.Background.2DD4BF" Color="#2DD4BF"/>
-    <SolidColorBrush x:Key="Theme.Background.30363D" Color="#30363D"/>
-    <SolidColorBrush x:Key="Theme.Background.334155" Color="#334155"/>
-    <SolidColorBrush x:Key="Theme.Background.34D399" Color="#34D399"/>
-    <SolidColorBrush x:Key="Theme.Background.89C4F4" Color="#89C4F4"/>
-    <SolidColorBrush x:Key="Theme.Background.DCFCE7" Color="#DCFCE7"/>
-    <SolidColorBrush x:Key="Theme.Background.E2E8F0" Color="#E2E8F0"/>
-    <SolidColorBrush x:Key="Theme.Background.E5EDF7" Color="#E5EDF7"/>
-    <SolidColorBrush x:Key="Theme.Background.E8EDF4" Color="#E8EDF4"/>
-    <SolidColorBrush x:Key="Theme.Background.EAF3FF" Color="#EAF3FF"/>
-    <SolidColorBrush x:Key="Theme.Background.EAF4F3" Color="#EAF4F3"/>
-    <SolidColorBrush x:Key="Theme.Background.EBF4FF" Color="#EBF4FF"/>
-    <SolidColorBrush x:Key="Theme.Background.EDF1F7" Color="#EDF1F7"/>
-    <SolidColorBrush x:Key="Theme.Background.EDF3FA" Color="#EDF3FA"/>
-    <SolidColorBrush x:Key="Theme.Background.EEF2F7" Color="#EEF2F7"/>
-    <SolidColorBrush x:Key="Theme.Background.F0F4F8" Color="#F0F4F8"/>
-    <SolidColorBrush x:Key="Theme.Background.F0F7FF" Color="#F0F7FF"/>
-    <SolidColorBrush x:Key="Theme.Background.F0F9FF" Color="#F0F9FF"/>
-    <SolidColorBrush x:Key="Theme.Background.F0FDF4" Color="#F0FDF4"/>
-    <SolidColorBrush x:Key="Theme.Background.F1F6FC" Color="#F1F6FC"/>
-    <SolidColorBrush x:Key="Theme.Background.F3F4F6" Color="#F3F4F6"/>
-    <SolidColorBrush x:Key="Theme.Background.F3F6FA" Color="#F3F6FA"/>
-    <SolidColorBrush x:Key="Theme.Background.F3F8FE" Color="#F3F8FE"/>
-    <SolidColorBrush x:Key="Theme.Background.F4F6FA" Color="#F4F6FA"/>
-    <SolidColorBrush x:Key="Theme.Background.F4F7FB" Color="#F4F7FB"/>
-    <SolidColorBrush x:Key="Theme.Background.F5F3FF" Color="#F5F3FF"/>
-    <SolidColorBrush x:Key="Theme.Background.F5F8FC" Color="#F5F8FC"/>
-    <SolidColorBrush x:Key="Theme.Background.F7F9FC" Color="#F7F9FC"/>
-    <SolidColorBrush x:Key="Theme.Background.F8FAFC" Color="#F8FAFC"/>
-    <SolidColorBrush x:Key="Theme.Background.F8FBFF" Color="#F8FBFF"/>
-    <SolidColorBrush x:Key="Theme.Background.F9FBFE" Color="#F9FBFE"/>
-    <SolidColorBrush x:Key="Theme.Background.FAFCFF" Color="#FAFCFF"/>
-    <SolidColorBrush x:Key="Theme.Background.FBFCFE" Color="#FBFCFE"/>
-    <SolidColorBrush x:Key="Theme.Background.FCFDFE" Color="#FCFDFE"/>
-    <SolidColorBrush x:Key="Theme.Background.FEE2E2" Color="#FEE2E2"/>
-    <SolidColorBrush x:Key="Theme.Background.FEF2F2" Color="#FEF2F2"/>
-    <SolidColorBrush x:Key="Theme.Background.FF5F57" Color="#FF5F57"/>
-    <SolidColorBrush x:Key="Theme.Background.FFBD2E" Color="#FFBD2E"/>
-    <SolidColorBrush x:Key="Theme.Background.FFF3E5" Color="#FFF3E5"/>
-    <SolidColorBrush x:Key="Theme.Background.FFF7ED" Color="#FFF7ED"/>
+    <SolidColorBrush x:Key="Theme.AccentTextBrush" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.TableHeaderBrush" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.TableHeaderTextBrush" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.TableHeaderBorderBrush" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.TableSelectedBrush" Color="#D8EEF1"/>
+    <SolidColorBrush x:Key="Theme.TableSelectedTextBrush" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.TableHoverBrush" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.0D1117" Color="#000000"/>
+    <SolidColorBrush x:Key="Theme.Background.0D5BA3" Color="#004E62"/>
+    <SolidColorBrush x:Key="Theme.Background.0F172A" Color="#12263B"/>
+    <SolidColorBrush x:Key="Theme.Background.111827" Color="#12263B"/>
+    <SolidColorBrush x:Key="Theme.Background.1570C8" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Background.15803D" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Background.161B22" Color="#12263B"/>
+    <SolidColorBrush x:Key="Theme.Background.16A34A" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Background.1A2332" Color="#12263B"/>
+    <SolidColorBrush x:Key="Theme.Background.1C2128" Color="#12263B"/>
+    <SolidColorBrush x:Key="Theme.Background.1E293B" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.Background.1F2937" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.Background.28C840" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Background.2DD4BF" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Background.30363D" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.Background.334155" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.Background.34D399" Color="#6EDC96"/>
+    <SolidColorBrush x:Key="Theme.Background.89C4F4" Color="#D8EEF1"/>
+    <SolidColorBrush x:Key="Theme.Background.DCFCE7" Color="#E1F3E8"/>
+    <SolidColorBrush x:Key="Theme.Background.E2E8F0" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Background.E5EDF7" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Background.E8EDF4" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Background.EAF3FF" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.EAF4F3" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.EBF4FF" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.EDF1F7" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Background.EDF3FA" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.EEF2F7" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.Background.F0F4F8" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F0F7FF" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F0F9FF" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F0FDF4" Color="#E1F3E8"/>
+    <SolidColorBrush x:Key="Theme.Background.F1F6FC" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F3F4F6" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F3F6FA" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.Background.F3F8FE" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F4F6FA" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.Background.F4F7FB" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.Background.F5F3FF" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Background.F5F8FC" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.Background.F7F9FC" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.Background.F8FAFC" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.Background.F8FBFF" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Theme.Background.F9FBFE" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.Background.FAFCFF" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Theme.Background.FBFCFE" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Theme.Background.FCFDFE" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Theme.Background.FEE2E2" Color="#FDECEC"/>
+    <SolidColorBrush x:Key="Theme.Background.FEF2F2" Color="#FDECEC"/>
+    <SolidColorBrush x:Key="Theme.Background.FF5F57" Color="#B22222"/>
+    <SolidColorBrush x:Key="Theme.Background.FFBD2E" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Background.FFF3E5" Color="#FFF4C4"/>
+    <SolidColorBrush x:Key="Theme.Background.FFF7ED" Color="#FFF4C4"/>
     <SolidColorBrush x:Key="Theme.Background.FFFFFF" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.0078D4" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.0D5BA3" Color="#0D5BA3"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.0F172A" Color="#0F172A"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.1264B3" Color="#1264B3"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.166534" Color="#166534"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.1E3A5F" Color="#1E3A5F"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.2B6EA6" Color="#2B6EA6"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.2D4A6E" Color="#2D4A6E"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.2DD4BF" Color="#2DD4BF"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.30363D" Color="#30363D"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.334155" Color="#334155"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.7AADEB" Color="#7AADEB"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.82B8AF" Color="#82B8AF"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.88B8E8" Color="#88B8E8"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.B0C4DE" Color="#B0C4DE"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.BAE6FD" Color="#BAE6FD"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.BBF7D0" Color="#BBF7D0"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.BFDBFE" Color="#BFDBFE"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.D1D9E6" Color="#D1D9E6"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.D7DEE8" Color="#D7DEE8"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.D7DFEA" Color="#D7DFEA"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.D8E2EF" Color="#D8E2EF"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.D9E3F0" Color="#D9E3F0"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.DAE4F0" Color="#DAE4F0"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.DDD6FE" Color="#DDD6FE"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.E2E8F0" Color="#E2E8F0"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.E5E7EB" Color="#E5E7EB"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.E5E9F0" Color="#E5E9F0"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.E5EDF7" Color="#E5EDF7"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.E8EDF4" Color="#E8EDF4"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.EAA86F" Color="#EAA86F"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.EDF1F7" Color="#EDF1F7"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.FCA5A5" Color="#FCA5A5"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.FECACA" Color="#FECACA"/>
-    <SolidColorBrush x:Key="Theme.BorderBrush.FED7AA" Color="#FED7AA"/>
-    <SolidColorBrush x:Key="Theme.CaretBrush.1570C8" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.CaretBrush.E6EDF3" Color="#E6EDF3"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0078D4" Color="#0067B8"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0369A1" Color="#0369A1"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0C4A6E" Color="#0C4A6E"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0C5DB0" Color="#0C5DB0"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0F172A" Color="#0F172A"/>
-    <SolidColorBrush x:Key="Theme.Foreground.0F766E" Color="#0F766E"/>
-    <SolidColorBrush x:Key="Theme.Foreground.111827" Color="#111827"/>
-    <SolidColorBrush x:Key="Theme.Foreground.142239" Color="#142239"/>
-    <SolidColorBrush x:Key="Theme.Foreground.145EAA" Color="#145EAA"/>
-    <SolidColorBrush x:Key="Theme.Foreground.1570C8" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.Foreground.15803D" Color="#15803D"/>
-    <SolidColorBrush x:Key="Theme.Foreground.164A86" Color="#164A86"/>
-    <SolidColorBrush x:Key="Theme.Foreground.16A34A" Color="#15803D"/>
-    <SolidColorBrush x:Key="Theme.Foreground.176358" Color="#176358"/>
-    <SolidColorBrush x:Key="Theme.Foreground.1D4ED8" Color="#1D4ED8"/>
-    <SolidColorBrush x:Key="Theme.Foreground.1E293B" Color="#1E293B"/>
-    <SolidColorBrush x:Key="Theme.Foreground.1F2937" Color="#1F2937"/>
-    <SolidColorBrush x:Key="Theme.Foreground.314661" Color="#314661"/>
-    <SolidColorBrush x:Key="Theme.Foreground.334155" Color="#334155"/>
-    <SolidColorBrush x:Key="Theme.Foreground.34D399" Color="#34D399"/>
-    <SolidColorBrush x:Key="Theme.Foreground.374151" Color="#374151"/>
-    <SolidColorBrush x:Key="Theme.Foreground.3B82F6" Color="#3B82F6"/>
-    <SolidColorBrush x:Key="Theme.Foreground.3FB950" Color="#3FB950"/>
-    <SolidColorBrush x:Key="Theme.Foreground.475569" Color="#475569"/>
-    <SolidColorBrush x:Key="Theme.Foreground.4B5563" Color="#4B5563"/>
-    <SolidColorBrush x:Key="Theme.Foreground.52657A" Color="#52657A"/>
-    <SolidColorBrush x:Key="Theme.Foreground.52657D" Color="#52657D"/>
-    <SolidColorBrush x:Key="Theme.Foreground.60B4FF" Color="#60B4FF"/>
-    <SolidColorBrush x:Key="Theme.Foreground.64748B" Color="#586B80"/>
-    <SolidColorBrush x:Key="Theme.Foreground.6B7280" Color="#586B80"/>
-    <SolidColorBrush x:Key="Theme.Foreground.7C3AED" Color="#7C3AED"/>
-    <SolidColorBrush x:Key="Theme.Foreground.7DD3FC" Color="#7DD3FC"/>
-    <SolidColorBrush x:Key="Theme.Foreground.86EFAC" Color="#86EFAC"/>
-    <SolidColorBrush x:Key="Theme.Foreground.8B949E" Color="#8B949E"/>
-    <SolidColorBrush x:Key="Theme.Foreground.92400E" Color="#92400E"/>
-    <SolidColorBrush x:Key="Theme.Foreground.93C5FD" Color="#93C5FD"/>
-    <SolidColorBrush x:Key="Theme.Foreground.94A3B8" Color="#586B80"/>
-    <SolidColorBrush x:Key="Theme.Foreground.9A4D14" Color="#9A4D14"/>
-    <SolidColorBrush x:Key="Theme.Foreground.9CA3AF" Color="#586B80"/>
-    <SolidColorBrush x:Key="Theme.Foreground.B45309" Color="#B45309"/>
-    <SolidColorBrush x:Key="Theme.Foreground.B91C1C" Color="#B91C1C"/>
-    <SolidColorBrush x:Key="Theme.Foreground.C2410C" Color="#C2410C"/>
-    <SolidColorBrush x:Key="Theme.Foreground.CBD5E1" Color="#CBD5E1"/>
-    <SolidColorBrush x:Key="Theme.Foreground.D97706" Color="#B45309"/>
-    <SolidColorBrush x:Key="Theme.Foreground.DC2626" Color="#DC2626"/>
-    <SolidColorBrush x:Key="Theme.Foreground.E6EDF3" Color="#E6EDF3"/>
-    <SolidColorBrush x:Key="Theme.Foreground.F1F5F9" Color="#F1F5F9"/>
-    <SolidColorBrush x:Key="Theme.Foreground.FDE68A" Color="#FDE68A"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.0078D4" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.0D5BA3" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.0F172A" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.1264B3" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.166534" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.1E3A5F" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.2B6EA6" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.2D4A6E" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.2DD4BF" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.30363D" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.334155" Color="#2B4259"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.7AADEB" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.82B8AF" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.88B8E8" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.B0C4DE" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.BAE6FD" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.BBF7D0" Color="#A5D6B7"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.BFDBFE" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.D1D9E6" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.D7DEE8" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.D7DFEA" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.D8E2EF" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.D9E3F0" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.DAE4F0" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.DDD6FE" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.E2E8F0" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.E5E7EB" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.E5E9F0" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.E5EDF7" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.E8EDF4" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.EAA86F" Color="#E3C98A"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.EDF1F7" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.FCA5A5" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.FECACA" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.BorderBrush.FED7AA" Color="#E3C98A"/>
+    <SolidColorBrush x:Key="Theme.CaretBrush.1570C8" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.CaretBrush.E6EDF3" Color="#E5EFF8"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0078D4" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0369A1" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0C4A6E" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0C5DB0" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0F172A" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.0F766E" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Foreground.111827" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.142239" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.145EAA" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.1570C8" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.15803D" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Foreground.164A86" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.16A34A" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Foreground.176358" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Foreground.1D4ED8" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Foreground.1E293B" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.1F2937" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.314661" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.334155" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.34D399" Color="#6EDC96"/>
+    <SolidColorBrush x:Key="Theme.Foreground.374151" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Foreground.3B82F6" Color="#84D5E6"/>
+    <SolidColorBrush x:Key="Theme.Foreground.3FB950" Color="#6EDC96"/>
+    <SolidColorBrush x:Key="Theme.Foreground.475569" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.4B5563" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.52657A" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.52657D" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.60B4FF" Color="#84D5E6"/>
+    <SolidColorBrush x:Key="Theme.Foreground.64748B" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.6B7280" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.7C3AED" Color="#0046A0"/>
+    <SolidColorBrush x:Key="Theme.Foreground.7DD3FC" Color="#84D5E6"/>
+    <SolidColorBrush x:Key="Theme.Foreground.86EFAC" Color="#6EDC96"/>
+    <SolidColorBrush x:Key="Theme.Foreground.8B949E" Color="#9CACBE"/>
+    <SolidColorBrush x:Key="Theme.Foreground.92400E" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Foreground.93C5FD" Color="#84D5E6"/>
+    <SolidColorBrush x:Key="Theme.Foreground.94A3B8" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.9A4D14" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Foreground.9CA3AF" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Foreground.B45309" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Foreground.B91C1C" Color="#B22222"/>
+    <SolidColorBrush x:Key="Theme.Foreground.C2410C" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Foreground.CBD5E1" Color="#C3D2E0"/>
+    <SolidColorBrush x:Key="Theme.Foreground.D97706" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Foreground.DC2626" Color="#B22222"/>
+    <SolidColorBrush x:Key="Theme.Foreground.E6EDF3" Color="#E5EFF8"/>
+    <SolidColorBrush x:Key="Theme.Foreground.F1F5F9" Color="#E5EFF8"/>
+    <SolidColorBrush x:Key="Theme.Foreground.FDE68A" Color="#FFC464"/>
     <SolidColorBrush x:Key="Theme.Foreground.FFFFFF" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Theme.HorizontalGridLinesBrush.EEF2F7" Color="#EEF2F7"/>
-    <SolidColorBrush x:Key="Theme.Named.Accent2Brush" Color="#0D5BA3"/>
-    <SolidColorBrush x:Key="Theme.Named.AccentBrush" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.Named.AccentLightBrush" Color="#EBF4FE"/>
-    <SolidColorBrush x:Key="Theme.Named.BgBrush" Color="#F3F6FA"/>
-    <SolidColorBrush x:Key="Theme.Named.BorderBrush" Color="#D9E3EE"/>
-    <SolidColorBrush x:Key="Theme.Named.BorderFocusBrush" Color="#1570C8"/>
-    <SolidColorBrush x:Key="Theme.Named.DangerBgBrush" Color="#FEE2E2"/>
-    <SolidColorBrush x:Key="Theme.Named.DangerBrush" Color="#B91C1C"/>
-    <SolidColorBrush x:Key="Theme.Named.MutedBrush" Color="#586B80"/>
-    <SolidColorBrush x:Key="Theme.Named.Panel2Brush" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.HorizontalGridLinesBrush.EEF2F7" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Named.Accent2Brush" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Named.AccentBrush" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Named.AccentLightBrush" Color="#E3F1F4"/>
+    <SolidColorBrush x:Key="Theme.Named.BgBrush" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.Named.BorderBrush" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Named.BorderFocusBrush" Color="#006278"/>
+    <SolidColorBrush x:Key="Theme.Named.DangerBgBrush" Color="#FDECEC"/>
+    <SolidColorBrush x:Key="Theme.Named.DangerBrush" Color="#B22222"/>
+    <SolidColorBrush x:Key="Theme.Named.MutedBrush" Color="#465B6F"/>
+    <SolidColorBrush x:Key="Theme.Named.Panel2Brush" Color="#F3F7FB"/>
     <SolidColorBrush x:Key="Theme.Named.PanelBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Theme.Named.RowAltBrush" Color="#F5F9FD"/>
-    <SolidColorBrush x:Key="Theme.Named.SidebarActiveBrush" Color="#E3EFFC"/>
-    <SolidColorBrush x:Key="Theme.Named.SidebarBrush" Color="#F8FBFE"/>
-    <SolidColorBrush x:Key="Theme.Named.SidebarHoverBrush" Color="#F0F6FD"/>
-    <SolidColorBrush x:Key="Theme.Named.SuccessBgBrush" Color="#DCFCE7"/>
-    <SolidColorBrush x:Key="Theme.Named.SuccessBrush" Color="#15803D"/>
-    <SolidColorBrush x:Key="Theme.Named.Text2Brush" Color="#40546B"/>
-    <SolidColorBrush x:Key="Theme.Named.TextBrush" Color="#172B42"/>
-    <SolidColorBrush x:Key="Theme.Named.WarningBgBrush" Color="#FFF3DA"/>
-    <SolidColorBrush x:Key="Theme.Named.WarningBrush" Color="#92400E"/>
-    <SolidColorBrush x:Key="Theme.Named.AttentionBgBrush" Color="#FED7AA"/>
-    <SolidColorBrush x:Key="Theme.Named.AttentionBrush" Color="#9A3412"/>
-    <SolidColorBrush x:Key="Theme.NavButton.HoverBackground" Color="#EAF3FA"/>
-    <SolidColorBrush x:Key="Theme.NavButton.PressedBackground" Color="#CFE4F2"/>
-    <SolidColorBrush x:Key="Theme.NestButton.HoverBackground" Color="#EAF3FA"/>
-    <SolidColorBrush x:Key="Theme.NestButton.HoverBorderBrush" Color="#90B5CD"/>
-    <SolidColorBrush x:Key="Theme.NestButton.PressedBackground" Color="#CFE4F2"/>
-    <SolidColorBrush x:Key="Theme.Stroke.9FB0C2" Color="#9FB0C2"/>
-    <SolidColorBrush x:Key="Theme.Tab.HoverBackground" Color="#E1EBF7"/>
-    <SolidColorBrush x:Key="Theme.ToolButton.HoverBackground" Color="#EAF3FA"/>
-    <SolidColorBrush x:Key="Theme.ToolButton.HoverBorderBrush" Color="#90B5CD"/>
-    <SolidColorBrush x:Key="Theme.ToolButton.PressedBackground" Color="#CFE4F2"/>
+    <SolidColorBrush x:Key="Theme.Named.RowAltBrush" Color="#F8FAFD"/>
+    <SolidColorBrush x:Key="Theme.Named.SidebarActiveBrush" Color="#E3F1F4"/>
+    <SolidColorBrush x:Key="Theme.Named.SidebarBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Theme.Named.SidebarHoverBrush" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.Named.SuccessBgBrush" Color="#E1F3E8"/>
+    <SolidColorBrush x:Key="Theme.Named.SuccessBrush" Color="#006838"/>
+    <SolidColorBrush x:Key="Theme.Named.Text2Brush" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Named.TextBrush" Color="#132639"/>
+    <SolidColorBrush x:Key="Theme.Named.WarningBgBrush" Color="#FFF4C4"/>
+    <SolidColorBrush x:Key="Theme.Named.WarningBrush" Color="#8C4C00"/>
+    <SolidColorBrush x:Key="Theme.Named.AttentionBgBrush" Color="#FFD2A0"/>
+    <SolidColorBrush x:Key="Theme.Named.AttentionBrush" Color="#8A3000"/>
+    <SolidColorBrush x:Key="Theme.NavButton.HoverBackground" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.NavButton.PressedBackground" Color="#D8EEF1"/>
+    <SolidColorBrush x:Key="Theme.NestButton.HoverBackground" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.NestButton.HoverBorderBrush" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.NestButton.PressedBackground" Color="#D8EEF1"/>
+    <SolidColorBrush x:Key="Theme.Stroke.9FB0C2" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.Tab.HoverBackground" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.ToolButton.HoverBackground" Color="#F3F7FB"/>
+    <SolidColorBrush x:Key="Theme.ToolButton.HoverBorderBrush" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="Theme.ToolButton.PressedBackground" Color="#D8EEF1"/>
     <!-- Jüri 03.11: tabeli päise hover, kerimisriba (WPF vaikemall joonistas selle teemast sõltumata helehalliks). -->
-    <SolidColorBrush x:Key="Theme.TableHeaderHoverBrush" Color="#DDE8F6"/>
-    <SolidColorBrush x:Key="Theme.ScrollBar.TrackBrush" Color="#F1F4F8"/>
-    <SolidColorBrush x:Key="Theme.ScrollBar.ThumbBrush" Color="#C3CFDC"/>
-    <SolidColorBrush x:Key="Theme.ScrollBar.ThumbHoverBrush" Color="#9FB0C2"/>
+    <SolidColorBrush x:Key="Theme.TableHeaderHoverBrush" Color="#D8EEF1"/>
+    <SolidColorBrush x:Key="Theme.ScrollBar.TrackBrush" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="Theme.ScrollBar.ThumbBrush" Color="#B3C4D5"/>
+    <SolidColorBrush x:Key="Theme.ScrollBar.ThumbHoverBrush" Color="#8FA5BA"/>
     <!-- Jüri 03.11: WPF vaikemallid (ListView, TreeViewItem, Label, akna vaiketekst, keelatud tekst, valik, kohtspikker, Hyperlink)
          võtavad värvid SystemColors'ist. Ilma nendeta jäi tumedas teemas must tekst tumedale pinnale. Väärtused = paleti võtmed. -->
     <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#FFFFFF"/> <!-- akna ja tekstikasti taust (Named.PanelBrush) -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#172B42"/> <!-- akna vaiketekst (Named.TextBrush) -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#F8FAFD"/> <!-- juhtelemendi pind, ScrollVieweri nurk (Named.Panel2Brush) -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#172B42"/> <!-- juhtelemendi vaiketekst: ListView, TreeViewItem, Label (Named.TextBrush) -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightBrushKey}" Color="#D9E3EE"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#132639"/> <!-- akna vaiketekst (Named.TextBrush) -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#F3F7FB"/> <!-- juhtelemendi pind, ScrollVieweri nurk (Named.Panel2Brush) -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#132639"/> <!-- juhtelemendi vaiketekst: ListView, TreeViewItem, Label (Named.TextBrush) -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightBrushKey}" Color="#CFDCE9"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightLightBrushKey}" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkBrushKey}" Color="#9FB0C2"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkDarkBrushKey}" Color="#586B80"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#586B80"/> <!-- keelatud tekst (Named.MutedBrush), heledal 5,4:1, tumedal 6,9:1 -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#1570C8"/> <!-- valik fookusega; valge tekstiga 5,0:1 -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkBrushKey}" Color="#8FA5BA"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkDarkBrushKey}" Color="#465B6F"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#465B6F"/> <!-- keelatud tekst (Named.MutedBrush), heledal 5,4:1, tumedal 6,9:1 -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#006278"/> <!-- valik fookusega; valge tekstiga 5,0:1 -->
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#E3EFFC"/> <!-- valik ilma fookuseta (Theme.TableSelectedBrush) -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#172B42"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.HotTrackBrushKey}" Color="#0D5BA3"/> <!-- Hyperlink (Theme.AccentTextBrush) -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#D8EEF1"/> <!-- valik ilma fookuseta (Theme.TableSelectedBrush) -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#132639"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HotTrackBrushKey}" Color="#006278"/> <!-- Hyperlink (Theme.AccentTextBrush) -->
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuBarBrushKey}" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#172B42"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.MenuHighlightBrushKey}" Color="#1570C8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#132639"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuHighlightBrushKey}" Color="#006278"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.InfoBrushKey}" Color="#FFFFFF"/> <!-- kohtspikker -->
-    <SolidColorBrush x:Key="{x:Static SystemColors.InfoTextBrushKey}" Color="#172B42"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.WindowFrameBrushKey}" Color="#D9E3EE"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.ActiveBorderBrushKey}" Color="#D9E3EE"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveBorderBrushKey}" Color="#D9E3EE"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.ScrollBarBrushKey}" Color="#F1F4F8"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.AppWorkspaceBrushKey}" Color="#F3F6FA"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InfoTextBrushKey}" Color="#132639"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowFrameBrushKey}" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ActiveBorderBrushKey}" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveBorderBrushKey}" Color="#CFDCE9"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ScrollBarBrushKey}" Color="#EAF0F6"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AppWorkspaceBrushKey}" Color="#EAF0F6"/>
 </ResourceDictionary>

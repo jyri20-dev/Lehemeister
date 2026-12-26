@@ -53,7 +53,7 @@ sealed class PartsListSmoke : ISmokeSection
               && layoutsTab != null && (layoutsTab.Header as string) == "Paigutused" && settingsTabs.Items.IndexOf(layoutsTab) == 6
               && LogicalAncestorTab(hybridCard) == layoutsTab && page.FindName("CbPartsListView") == null,
             "settings page: tab „Paigutused” (index 6) has the Hübriid / Nagu TruTops cards, exactly one is checked and it matches the setting");
-        check(new[] { ("Paigutused", "Layouts"), ("DETAILIDE NIMEKIRJA VAADE", "PARTS LIST VIEW"), ("Hübriid (vaikimisi)", "Hybrid (default)"), ("Nagu TruTops", "Like TruTops") }
+        check(new[] { ("Paigutused", "Layouts"), ("Detailide nimekirja vaade", "Parts list view"), ("Hübriid (vaikimisi)", "Hybrid (default)"), ("Nagu TruTops", "Like TruTops") }
                 .All(t => UiLanguage.Translate(t.Item1, "en") == t.Item2),
             "parts list view: the „Paigutused” tab texts have English translations");
 
@@ -65,6 +65,7 @@ sealed class PartsListSmoke : ISmokeSection
               && main.FindName("TxtJobBarBatch") is TextBlock,
             "main window: the batch tabs are gone from the header; the job bar keeps „+” (new batch) and shows the active batch");
 
+        if (SharedState.Machines.Count < 2 || SharedState.Materials.Count == 0) Wait(Dispatcher.CurrentDispatcher.InvokeAsync(() => main.ReloadConfigAsync()).Task.Unwrap());   // --only: eelmised jaotised ei ole seadeid laadinud
         var machines = SharedState.Machines.Take(2).ToList();
         check(machines.Count == 2, $"parts list: at least two machines in the test configuration ({SharedState.Machines.Count})");
         if (machines.Count < 2) { SharedState.Settings.PartsListView = savedView; return; }
@@ -152,6 +153,103 @@ sealed class PartsListSmoke : ISmokeSection
                   && partsList.Contains("Tr(\"Kustuta detail\", \"Delete part\")", StringComparison.Ordinal),
                 "delete key: a selected extra operation is removed first (focused step row's part), otherwise the part(s) are deleted, always with confirmation; „Kustuta detail” menu item wired");
 
+            // 2.7.33: S355 JR ja S355 J2 on nimekirjas mõlemad „S355”, aga eri materjal: detail ei tohi minna teise margi partiisse.
+            var jr = SharedState.Materials.FirstOrDefault(m => m.Mark == "S355 JR" && SharedState.Materials.Any(o => o.Mark == "S355 J2" && Math.Abs(o.ThicknessMm - m.ThicknessMm) < 0.001));
+            var j2 = jr == null ? null : SharedState.Materials.First(o => o.Mark == "S355 J2" && Math.Abs(o.ThicknessMm - jr.ThicknessMm) < 0.001);
+            check(jr != null, "test materials: S355 JR and S355 J2 in the same thickness");
+            if (jr != null && j2 != null)
+            {
+                ProjectFile Grade(string machineId, string key, string id)
+                {
+                    var snap = Snapshot(machineId, ProjectRowOf(id, 100, 50));
+                    snap.SelectedMaterialGroup = jr.GroupLabel; snap.SelectedMaterialMark = "S355"; snap.SelectedMaterialKey = key; snap.SelectedThicknessMm = jr.ThicknessMm;
+                    foreach (var r in snap.Rows!) { r.Thickness = jr.ThicknessMm; r.MaterialKey = key; }
+                    return snap;
+                }
+                string KeyOf(string id)
+                {
+                    for (int i = 0; i < SharedState.Batches.Count; i++)
+                    {
+                        bool isActive = i == SharedState.ActiveBatchIndex;
+                        bool here = isActive ? SharedState.CalcRows.Any(r => r.Id == id)
+                            : SharedState.Batches[i].LiveRows?.Any(r => r.Id == id) ?? SharedState.Batches[i].Snapshot.Rows!.Any(r => r.Id == id);
+                        if (here) return isActive ? SharedState.SelectedMaterialKey : SharedState.Batches[i].Snapshot.SelectedMaterialKey ?? "";
+                    }
+                    return "?";
+                }
+                SharedState.CalcRows.Clear();
+                SharedState.NestSheets = Array.Empty<NestSheet>();
+                SharedState.Batches.Clear();
+                SharedState.Batches.Add(new ProductionBatch());
+                SharedState.ActiveBatchIndex = 0;
+                SharedState.CalcRows.Add(Row("tyhi", 50, 50));
+                SharedState.Batches.Add(new ProductionBatch { Snapshot = Grade(machines[0].Id, jr.Key, "jr1") });
+                SharedState.Batches.Add(new ProductionBatch { Snapshot = Grade(machines[1].Id, j2.Key, "j21") });
+                SharedState.Batches.Add(new ProductionBatch { Snapshot = Grade(machines[0].Id, jr.Key, "jr2") });
+                main.ApplyPartsListView();
+                Pump();
+                var shown = list.Items.OfType<PartGroupNode>().Select(g => g.MaterialText).ToList();
+                check(shown[1].EndsWith("S355 JR", StringComparison.Ordinal) && shown[2].EndsWith("S355 J2", StringComparison.Ordinal),
+                    $"two batches that both show „S355” but are different stock records are listed with their exact grade ({string.Join(" | ", shown)})");
+                // Partii avamine ei ole muudatus (B3).
+                main.MarkWorkSaved();
+                list.SelectedItems.Clear();
+                list.SelectedItem = list.Items.OfType<PartNode>().Single(p => p.Row.Id == "jr1");
+                PumpUntil(() => SharedState.ActiveBatchIndex == 1);
+                bool afterOpen = main.HasUnsavedWork;
+                list.SelectedItems.Clear();
+                list.SelectedItem = list.Items.OfType<PartNode>().Single(p => p.Row.Id == "tyhi");
+                PumpUntil(() => SharedState.ActiveBatchIndex == 0);
+                check(!afterOpen && !main.HasUnsavedWork, "opening another batch and coming back is not an unsaved change");
+                // Nestingu reegel on muudatus ka siis, kui paigutus jääb samaks (B9).
+                var gapBox = (TextBox)((FrameworkElement)typeof(MainWindow).GetField("_nestPage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(main)!).FindName("TxtGap");
+                string gapWas = gapBox.Text;
+                gapBox.Text = "17";
+                bool gapChanged = main.HasUnsavedWork;
+                gapBox.Text = gapWas;
+                check(gapChanged && !main.HasUnsavedWork, "a changed nesting rule (part spacing) is an unsaved change, setting it back is not");
+                // Nestimata partii reeglid on partii omad: teise partii avamine ei tohi neid üle kirjutada.
+                gapBox.Text = "12";
+                main.MarkWorkSaved();
+                SharedState.Batches[1].Snapshot.Nesting = new ProjectNestingState { Gap = 8, Margin = 10, PrimarySheetSizeText = SharedState.PrimarySheetSizeText };
+                SharedState.Batches[1].LiveSheets = null;
+                list.SelectedItems.Clear();
+                list.SelectedItem = list.Items.OfType<PartNode>().Single(p => p.Row.Id == "jr1");
+                PumpUntil(() => SharedState.ActiveBatchIndex == 1);
+                string gapOther = gapBox.Text;
+                list.SelectedItems.Clear();
+                list.SelectedItem = list.Items.OfType<PartNode>().Single(p => p.Row.Id == "tyhi");
+                PumpUntil(() => SharedState.ActiveBatchIndex == 0);
+                check(gapOther == "8" && gapBox.Text == "12", $"a batch without a layout keeps its own part spacing when batches are switched ({gapOther}, {gapBox.Text})");
+                gapBox.Text = gapWas;
+                main.MarkWorkSaved();
+                SharedState.CalcRows[0].Quantity = 7;
+                check(main.HasUnsavedWork, "a changed quantity is an unsaved change");
+                // Pingi vahetus: J2 detail jääb J2-ks, kuigi uuel pingil on JR partii.
+                var plan0 = SharedState.WorkPlans.FirstOrDefault(p => string.Equals(p.MachineId, machines[0].Id, StringComparison.OrdinalIgnoreCase)) ?? new WorkPlan { Name = "test", MachineId = machines[0].Id };
+                int byPlan = main.MovePartsTo(new[] { "j21" }, material: null, plan: plan0);
+                Pump();
+                check(byPlan == 1 && KeyOf("j21") == j2.Key && KeyOf("jr1") == jr.Key, $"„Muuda pinki…”: a S355 J2 part stays S355 J2 although the new machine has a S355 JR batch ({KeyOf("j21")})");
+                // Materjali vahetus JR → J2 samal pingil läheb J2 partiisse, mitte „juba selle materjaliga partiis”.
+                WaitForNest(main);
+                int byGrade = main.MovePartsTo(new[] { "jr1" }, material: j2, plan: null);
+                Pump();
+                WaitForNest(main);
+                check(byGrade == 1 && KeyOf("jr1") == j2.Key && KeyOf("jr2") == jr.Key, $"„Muuda materjali…” S355 JR → S355 J2 changes the stock record ({byGrade}, {KeyOf("jr1")}, {(main.FindName("TxtStatus") as TextBlock)?.Text}; {string.Join(" | ", list.Items.OfType<PartGroupNode>().Select(g => g.MachineText + " " + g.MaterialText))}), the other JR part stays JR");
+                int same = main.MovePartsTo(new[] { "jr1" }, material: j2, plan: null);
+                check(same == 0, "the part is already in the J2 batch: nothing moves");
+                WaitForNest(main);
+                SharedState.CalcRows.Clear();
+                SharedState.NestSheets = Array.Empty<NestSheet>();
+                SharedState.Batches.Clear();
+                SharedState.Batches.Add(new ProductionBatch());
+                SharedState.ActiveBatchIndex = 0;
+                SharedState.CalcRows.Add(Row("a1", 120, 60));
+                SharedState.CalcRows.Add(Row("c1", 90, 40));
+                main.ApplyPartsListView();
+                Pump();
+            }
+
             // TruTopsi vaade: üks nimekiri, igal real pink ja materjal.
             SharedState.Settings.PartsListView = PartsListViews.TruTops;
             main.ApplyPartsListView();
@@ -177,6 +275,15 @@ sealed class PartsListSmoke : ISmokeSection
             "nesting zoom: Ctrl + wheel zooms about the cursor (NestPage.ZoomAt)");
         double offset = CanvasZoom.OffsetToKeepPoint(400, 300, 36, 0.2, 0.24);
         check(Math.Abs((offset + 300 - 36) / 0.24 - (400 - 36) / 0.2) < 1e-9, "nesting zoom: the sheet point under the cursor stays under the cursor");
+    }
+
+    /// <summary>Pärast detailide viimist arvutab nesting ise: selle ajal partiid ei vahetata.</summary>
+    private static void WaitForNest(MainWindow main)
+    {
+        var page = (NestPage)typeof(MainWindow).GetField("_nestPage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(main)!;
+        Pump();
+        PumpUntil(() => !page.IsBusy);
+        Pump();
     }
 
     private static CalcRowItem Row(string id, double w, double h) => new()

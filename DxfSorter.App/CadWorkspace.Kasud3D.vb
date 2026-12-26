@@ -48,17 +48,25 @@ Partial Friend NotInheritable Class CadWorkspace
             action.Slid = ask.Slider(at)
             sceneHover = Nothing
         ElseIf ask.WantsPlace IsNot Nothing Then
-            action.Under = If(ask.WholeWall, HitWall(at), If(ask.WantsHole, HoleUnder(at, True), HitScene(at, ask.WantsPlace, ask.NearRims)))
+            action.Under = If(ask.WholeWall, HitWall(at), If(ask.WantsHole, HoleFor(ask, at), HitScene(at, ask.WantsPlace, ask.NearRims)))
+            If ask.OrHole Then
+                Dim ring = HoleFor(ask, at)
+                If ring.Found Then action.Under = ring
+            End If
             If ask.SnapPlace IsNot Nothing AndAlso action.Under.Found Then
                 Dim spot = ask.SnapPlace(action.Under)
                 If spot.HasValue Then action.Pointer = spot.Value Else action.Under = Nothing
             End If
-            sceneHover = If(ask.Live Is Nothing OrElse ask.NearRims, action.Under.Piece, Nothing)
+            sceneHover = If(Not ask.ShowsResult OrElse ask.NearRims, action.Under.Piece, Nothing)
             If action.Under.Found Then
                 If ask.SnapPlace Is Nothing AndAlso Not ask.WantsHole AndAlso IsWallFace(action.Under) Then
                     action.Pointer = WallSpot(action.Under)
                     lastWallIndex = action.Under.Piece.Patch.WallIndex
                     lastWallTop = action.Under.Piece.Patch.Top
+                End If
+                If action.Under.Tube IsNot Nothing AndAlso action.Under.Piece.Tube.Face = TubeFace.Outside Then
+                    action.Pointer = TubeSpot(action.Under)
+                    lastTube = action.Under
                 End If
                 ShowSpot(action.Under)
             End If
@@ -67,10 +75,11 @@ Partial Friend NotInheritable Class CadWorkspace
             action.RawPointer = p
             Dim snapped = FindSnap(p, Nothing)
             action.Pointer = If(snapped.Found AndAlso snapped.Kind <> SnapKind.Online, Dp(snapped.Spot), New DPoint(Rounded(p.X), Rounded(p.Y)))
+            If ask.Straighten IsNot Nothing Then action.Pointer = ask.Straighten(action.Pointer)
         End If
         action.MousePointer = action.Pointer
         action.UseTyped()
-        If ask.Live Is Nothing Then
+        If Not ask.ShowsResult Then
             ClearGhost()
             Return
         End If
@@ -78,7 +87,36 @@ Partial Friend NotInheritable Class CadWorkspace
             If(action.Under.Found, Runtime.CompilerServices.RuntimeHelpers.GetHashCode(action.Under.Piece), 0) & "|" & Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ask)
         If key = ghostKey Then Return
         ghostKey = key
-        ShowGhost(ask, SafeLive(ask, action), If(ask.LiveFor, action.Under.Item))
+        If ask.LiveTube Is Nothing Then
+            ShowGhost(ask, SafeLive(ask, action), If(ask.LiveFor, action.Under.Item))
+        Else
+            ShowTubeGhost(ask, ask.LiveTube(action), If(ask.LiveFor, action.Under.Item))
+        End If
+    End Sub
+
+    ' Ava lehtdetailil või torul, mis sellele sammule sobib.
+    Private Function HoleFor(ask As CadStep, at As System.Drawing.Point) As SceneHit
+        Dim found = HoleUnder(at, True)
+        If found.Found AndAlso ask.WantsPlace(found) Then Return found
+        found = TubeHoleUnder(at)
+        Return If(found.Found AndAlso ask.WantsPlace(found), found, Nothing)
+    End Function
+
+    Private Sub ShowTubeGhost(ask As CadStep, tube As TubeItem, instead As IGeoObject)
+        sceneGhost = Nothing
+        sceneGhostOf = Nothing
+        ' Teostamatut toru ei näidata: põhjuse ütleb klõps.
+        If tube Is Nothing OrElse tube.Part.Problem() <> "" Then Return
+        Dim fresh = SceneOfTube(tube, New TubeMesh(tube.Part))
+        For Each piece In fresh.Pieces
+            If instead Is Nothing Then
+                piece.Colour = Blend(piece.Colour, HoverInk, 0.6)
+            ElseIf ask.LiveMark IsNot Nothing AndAlso ask.LiveMark(piece.Tube) Then
+                piece.Colour = Blend(piece.Colour, HoverInk, 0.65)
+            End If
+        Next
+        sceneGhost = fresh
+        sceneGhostOf = instead
     End Sub
 
     Private Shared Function SafeLive(ask As CadStep, action As StepAction) As SheetPart
@@ -129,6 +167,8 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Sein, mille kohal hiir viimati oli (hiir võib praegu olla äsja tehtud ava kohal).</summary>
     Friend Function LastWall() As SceneHit
+        Dim side = LastTubeSide()
+        If side.Found AndAlso RunningSteps()?.Current?.LiveTube IsNot Nothing Then Return side
         For Each one In Sheets()
             Dim piece = SceneOf(one.Item).Pieces.FirstOrDefault(Function(found) found.Patch IsNot Nothing AndAlso Not found.Patch.Rim AndAlso found.Patch.WallIndex = lastWallIndex AndAlso found.Patch.Top = lastWallTop)
             If piece IsNot Nothing Then Return New SceneHit With {.Found = True, .Item = one.Item, .Piece = piece, .Sheet = one.Body, .Place = Middle(piece)}
@@ -281,6 +321,10 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Delete: valitud sein või ava; põhiplaadi pinna valikul terve detail (enne küsitakse).</summary>
     Private Sub RemovePicked()
+        If pickedHit.Found AndAlso pickedHit.Tube IsNot Nothing Then
+            RemovePickedTube()
+            Return
+        End If
         If Not pickedHit.Found OrElse pickedHit.Sheet Is Nothing Then Return
         Dim hit = pickedHit
         Dim made = Reduced(hit)
@@ -349,6 +393,7 @@ Partial Friend NotInheritable Class CadWorkspace
     End Function
 
     Private Function DescribeAny(hit As SceneHit) As String
+        If hit.Tube IsNot Nothing Then Return DescribeTube(hit)
         If hit.Sheet IsNot Nothing Then Return DescribePiece(hit)
         Dim round = TryCast(hit.Piece.Face?.Surface, CylindricalSurface)
         Return If(round IsNot Nothing, "Ø " & Mm(2 * round.RadiusX), "X " & Mm(hit.Place.x) & "  Y " & Mm(hit.Place.y) & "  Z " & Mm(hit.Place.z))
@@ -413,24 +458,26 @@ Partial Friend NotInheritable Class CadWorkspace
             Cursor = Cursors.WaitCursor
             Dim source = TempFile("leheks.dxf")
             ExportDrawing(source, True)
-            Dim part = SheetPart.FromDrawing(source, sheetThickness, sheetRadius)
-            part.Joint = sheetJoint
-            part.Material = sheetMaterial
+            Dim part = PartOfDrawing(source, False)
             Dim body = MakeSheet(part)
+            Dim drawn = SceneItems().Where(Function(one) SheetOf(one) Is Nothing AndAlso SceneOf(one) Is Nothing).ToList()
+            Dim alone = drawn.Count = SceneItems().Count
             AsOneStep(Sub()
-                          ' Joonis asendub detailiga; Ctrl+Z toob joonise tagasi.
-                          For Each item In SceneItems().Where(Function(one) SheetOf(one) Is Nothing AndAlso SceneOf(one) Is Nothing).ToList()
+                          ' Joonis asendub detailiga; Ctrl+Z või 2D joonis toob joonise tagasi.
+                          For Each item In drawn
                               DrawingModel.Remove(item)
                           Next
                           DrawingModel.Add(body)
                       End Sub)
+            If alone Then origins.AddOrUpdate(body, New DrawnOrigin With {.Items = drawn, .Drawing = File.ReadAllBytes(source), .Members = exportOnly})
+            FollowSheet()
             FitScene()
             RefreshMarks()
             Dim lost = LostNote(SheetOf(body))
             If lost <> "" Then UiMessage.Show(Me, lost, "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return True
         Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
-            UiMessage.Show(Me, DxfSorter.UiText.Translate("Joonisest ei saanud lehte teha:") & " " & DxfSorter.UiText.Translate(ex.Message), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, DxfSorter.UiText.Translate("Joonisest ei saanud lehte teha:") & " " & DxfSorter.UiText.Translate(FoldTrouble(ex.Message)), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Finally
             Cursor = Cursors.Default
         End Try
@@ -463,6 +510,38 @@ Partial Friend NotInheritable Class CadWorkspace
         FillSheetPanel()
         SeeHome()
     End Sub
+
+    ''' <summary>
+    ''' Lehtdetailina avatud failis võib olla ka jooni (väljapressimise visand, abijoon): need lähevad detaili kõrvale. Lehtdetail pannakse oma
+    ''' algasendisse, jooned on faili koordinaatides – kui faili keha ei ole samal kohal, läheksid need lahku. Siis Nothing: fail avaneb tavalise
+    ''' kehana koos joontega, kõik õigel kohal. Tühi loend: jooni ei ole.
+    ''' </summary>
+    Private Function WiresBeside(fileName As String, part As SheetPart, ByRef unread As Boolean) As List(Of IGeoObject)
+        Dim wires As New List(Of IGeoObject)
+        If Not System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(fileName), "=\s*GEOMETRIC_(CURVE_)?SET\s*\(") Then Return wires
+        Dim source = CADability.Project.ReadFromFile(fileName, "stp")?.GetActiveModel()
+        If source Is Nothing Then Return wires
+        Dim bodies As New List(Of Solid)
+        For index = 0 To source.Count - 1
+            If TypeOf source(index) Is ICurve Then wires.Add(source(index)) Else If TypeOf source(index) Is Solid Then bodies.Add(DirectCast(source(index), Solid))
+        Next
+        If wires.Count = 0 Then
+            Diagnostics.EventInfo("Joonestus 3D: failis on jooni, mida lugeja ei loe", "", fileName)
+            unread = True
+            Return wires
+        End If
+        Dim corners = Function(body As Solid) body.Shells.SelectMany(Function(shell) shell.Edges).SelectMany(Function(edge) {edge.Vertex1.Position, edge.Vertex2.Position}).ToList()
+        Dim made = SolidOf(part)
+        If bodies.Count <> 1 OrElse made Is Nothing Then Return Nothing
+        Dim own = corners(made), edges = made.Shells.SelectMany(Function(shell) shell.Edges).Select(Function(edge) edge.Curve3D).Where(Function(curve) curve IsNot Nothing).ToList()
+        ' Painde kaar võib failis olla jagatud teiste sammudega kui siin: tipp peab siis olema samal kaarel, mitte sama kaare tipus.
+        Dim onEdge = Function(place As CADability.GeoPoint) edges.Any(Function(curve) (curve.PointAt(Math.Max(0.0, Math.Min(1.0, curve.PositionOf(place)))) - place).Length < 0.01)
+        If Not corners(bodies(0)).All(Function(place) own.Any(Function(other) (place - other).Length < 0.01) OrElse onEdge(place)) Then Return Nothing
+        For Each wire In wires
+            source.Remove(wire)
+        Next
+        Return wires
+    End Function
 
     ''' <summary>Lahtilaotus 2D joonisena (lõikekontuur kihil 0, paindejooned oma kihil).</summary>
     Private Sub FlatToDrawing()

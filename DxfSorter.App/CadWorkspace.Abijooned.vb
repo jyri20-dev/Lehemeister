@@ -107,7 +107,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ' Ainult abijooned (või tühi mudel): vaade jääb nullpunkti ümber, mitte 40 m laiuseks.
         If Not found Then extent = If(onlyAux, New CADability.BoundingRect(-150, -100, 150, 100), New CADability.BoundingRect(-50, -50, 50, 50))
         If extent.Width = 0 AndAlso extent.Height = 0 Then extent.Inflate(50)
-        Return extent
+        Return AbovePill(extent)
     End Function
 
     ''' <summary>Eksporditav projekt: sama mudel ilma abijoonteta (kloonid ajutises projektis). Kui abijooni ei ole, projekt ise.
@@ -130,12 +130,13 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
         Next
         Dim folds = Not solids AndAlso kept.Any(Function(item) IsBendLine(item))
-        If kept.Count = model.Count AndAlso Not folds AndAlso Not (solids AndAlso Sheets().Count > 0) Then Return project
+        If kept.Count = model.Count AndAlso Not folds AndAlso Not (solids AndAlso Sheets().Count + Tubes().Count > 0) Then Return project
         Dim copy = CADability.Project.CreateSimpleProject()
         Dim target = copy.GetActiveModel()
         For Each item In kept
             Dim sheet = If(solids, SheetOf(item), Nothing)
             Dim body = If(sheet Is Nothing, Nothing, SolidOf(sheet.Part))
+            If solids AndAlso TubeOf(item) IsNot Nothing Then body = SolidOf(TubeOf(item).Tube)
             target.Add(If(body, item.Clone()))
         Next
         If folds Then
@@ -170,7 +171,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ' 1.39.1: kümnendkoht on ekraanil punkt nagu sisestusreal ja tema 2D CAD-is; koma eraldab sisestuses X-i ja Y-t.
     Private Shared Function Mm(value As Double) As String
-        Return value.ToString("0.###", Globalization.CultureInfo.InvariantCulture)
+        Return (Math.Round(value, 3) + 0.0).ToString("0.###", Globalization.CultureInfo.InvariantCulture)
     End Function
 
     Private Sub StartMeasure()

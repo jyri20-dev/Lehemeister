@@ -6,8 +6,8 @@ using FinestSteelCalculator.App.Wpf.Views;
 using FinestSteelCalculator.Core.Geometry;
 
 /// <summary>
-/// Kiri v2 (Jüri 08.11): praagi protsent Nestingu „Tulemus” paanil. Suur kaart „PRAAK / SCRAP” (TxtStatScrapTotal, ScrapBar) kasutuse asemel,
-/// „Statistika” → „PAIGUTUS” koos ridadega Detailide pind / Kulu / Jääk / Praak m², „Aktiivne leht” samas ridade vormingus (TxtAct*), endine
+/// Kiri v2 (Jüri 08.11): praagi protsent Nestingu „Tulemus” paanil. Suur kaart „Praak / scrap” (TxtStatScrapTotal, ScrapBar) kasutuse asemel,
+/// „Statistika” → „Paigutus” koos ridadega Detailide pind / Kulu / Jääk / Praak m², „Aktiivne leht” samas ridade vormingus (TxtAct*), endine
 /// topelt tekstiplokk (TxtStatConsumption, TxtStatFormats) eemaldatud; kokkuvõtte paan „Praak”; Seaded → „Jäägi miinimum laius (mm)”
 /// (TxtMinRemnant, vaikimisi 300); inglise tõlked.
 /// </summary>
@@ -22,10 +22,10 @@ sealed class PraakSmoke : ISmokeSection
         ctx.Exercise(page);
         var texts = Descendants(page).OfType<TextBlock>().Select(t => t.Text).ToList();
         check(page.FindName("TxtStatScrapTotal") is TextBlock && page.FindName("ScrapBar") is Border
-              && page.FindName("TxtStatUtil") == null && page.FindName("UtilBar") == null && texts.Contains("PRAAK / SCRAP") && !texts.Contains("KASUTUS / UTILISATSIOON"),
-            "result pane: the big card is „PRAAK / SCRAP” (TxtStatScrapTotal, ScrapBar), not utilisation");
-        check(texts.Contains("PAIGUTUS") && !texts.Contains("STATISTIKA") && texts.Contains("AKTIIVNE LEHT"),
-            "result pane: „Statistika” renamed to „PAIGUTUS”, „AKTIIVNE LEHT” stays");
+              && page.FindName("TxtStatUtil") == null && page.FindName("UtilBar") == null && texts.Contains("Praak / scrap") && !texts.Contains("Kasutus / utilisatsioon"),
+            "result pane: the big card is „Praak / scrap” (TxtStatScrapTotal, ScrapBar), not utilisation");
+        check(texts.Contains("Paigutus") && !texts.Contains("Statistika") && texts.Contains("Aktiivne leht"),
+            "result pane: „Statistika” renamed to „Paigutus”, „Aktiivne leht” stays");
         check(new[] { "TxtStatConsumed", "TxtStatRemnant", "TxtStatScrapArea", "TxtStatPartArea", "LblStatScrapArea" }.All(n => page.FindName(n) is TextBlock)
               && (page.FindName("LblStatScrapArea") as TextBlock)?.Text == "Praak m²" && page.FindName("TxtStatScrapPct") == null
               && page.FindName("TxtStatUsedArea") == null && page.FindName("TxtStatUnusedArea") == null,
@@ -46,10 +46,10 @@ sealed class PraakSmoke : ISmokeSection
             check(settingsPage.FindName("TxtMinRemnant") is TextBox && Descendants(settingsPage).OfType<TextBlock>().Any(t => t.Text == "Jäägi miinimum laius (mm)"),
                 "Settings → Nesting ja eksport: „Jäägi miinimum laius (mm)” field TxtMinRemnant");
         }
-        check(UiLanguage.Translate("PAIGUTUS", "en") == "LAYOUT" && UiLanguage.Translate("Praak %", "en") == "Scrap %"
-              && UiLanguage.Translate("PRAAK / SCRAP", "en") == "SCRAP" && UiLanguage.Translate("Jäägi miinimum laius (mm)", "en") == "Minimum remnant width (mm)"
+        check(UiLanguage.Translate("Paigutus", "en") == "Layout" && UiLanguage.Translate("Praak %", "en") == "Scrap %"
+              && UiLanguage.Translate("Praak / scrap", "en") == "Scrap" && UiLanguage.Translate("Jäägi miinimum laius (mm)", "en") == "Minimum remnant width (mm)"
               && UiLanguage.Translate("Praak", "en") == "Scrap" && UiLanguage.Translate("Kulu", "en") == "Consumed",
-            "English: LAYOUT, Scrap %, SCRAP, Minimum remnant width (mm), Scrap, Consumed");
+            "English: Layout, Scrap %, Scrap, Minimum remnant width (mm), Scrap, Consumed");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

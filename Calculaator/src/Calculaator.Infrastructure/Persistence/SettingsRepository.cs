@@ -510,6 +510,22 @@ public class SettingsRepository : ISettingsRepository
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(outDict, _jo), ct);
     }
 
+    public async Task<string> SaveMaterialDensitiesAsync(IReadOnlyDictionary<string, double> densities, CancellationToken ct = default)
+    {
+        var path = Path.Combine(_configDir, "materials.json");
+        string before = await File.ReadAllTextAsync(path, ct);
+        var raw = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, JsonElement>>>(before) ?? new();
+        var outDict = raw.ToDictionary(kv => kv.Key, kv => kv.Value.ToDictionary(k => k.Key, v => (object?)v.Value));
+        foreach (var (key, density) in densities)
+            if (outDict.TryGetValue(key, out var entry)) entry["density"] = density;
+        string backup = path + $".enne-tihedust-{DateTime.Now:yyyyMMdd-HHmmss}";
+        await File.WriteAllTextAsync(backup, before, ct);
+        string after = JsonSerializer.Serialize(outDict, _jo);
+        await SharedConfiguration.SaveAsync(_configDir, Path.GetFileName(path), after, ct);
+        await File.WriteAllTextAsync(path, after, ct);
+        return backup;
+    }
+
     // ─── Delete materials ──────────────────────────────────────────────────────
     /// <summary>Eemaldab materials.json-ist need kirjed, mille võti esineb <paramref name="keys"/>-is.
     /// Kasutatakse listist duplikaatide/vananenud markide eemaldamiseks (Hinnastamine / Materjalid leht).</summary>

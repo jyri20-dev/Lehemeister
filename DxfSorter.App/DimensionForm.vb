@@ -12,7 +12,7 @@ Imports DxfSorter.Import
 Friend NotInheritable Class DimensionForm
     Inherits Form
 
-    Friend Shared ReadOnly Extensions As String() = {".pdf", ".dxf", ".dwg", ".igs", ".iges"}
+    Friend Shared ReadOnly Extensions As String() = {".pdf", ".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl"}
     Private ReadOnly canvas As New SceneCanvas With {.Dock = DockStyle.Fill, .Visible = False}
     Private ReadOnly emptyArea As DropZone
     Private ReadOnly openButton As New Button With {.Text = "Ava joonis…", .AutoSize = True, .Tag = "primary"}
@@ -59,7 +59,7 @@ Friend NotInheritable Class DimensionForm
         Dim header = AppTheme.Header("Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate ja prindi täiendatud joonis.")
         layout.Controls.Add(header, 0, 0)
         layout.SetColumnSpan(header, 2)
-        emptyArea = New DropZone("Lohista joonis siia või klõpsa avamiseks" & Environment.NewLine & "PDF, DXF, DWG või IGES", Sub() ChooseFile()) With {
+        emptyArea = New DropZone("Lohista joonis siia või klõpsa avamiseks" & Environment.NewLine & "PDF, DXF, DWG, GEO, IGES, SVG või PLT", Sub() ChooseFile()) With {
             .AutoSize = False, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
         Dim area As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
         area.Controls.Add(canvas)
@@ -189,7 +189,7 @@ Friend NotInheritable Class DimensionForm
     End Sub
 
     Private Sub ChooseFile()
-        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Vali joonis"), .Filter = UiMessage.DialogFilter("Joonised (*.pdf;*.dxf;*.dwg;*.igs;*.iges)|*.pdf;*.dxf;*.dwg;*.igs;*.iges")}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Vali joonis"), .Filter = UiMessage.DialogFilter("Joonised (PDF, DXF, DWG, GEO, IGES, SVG, PLT)|*.pdf;*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             Dim ignored = LoadAsync(dialog.FileName, 1)
         End Using

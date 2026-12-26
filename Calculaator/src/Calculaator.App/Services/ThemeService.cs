@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 
 namespace FinestSteelCalculator.App.Wpf.Services;
 
@@ -14,11 +16,31 @@ public static class ThemeService
 {
     public static bool IsDark { get; private set; }
 
+    /// <summary>Lehemeistri valitud vaade („dark”/„light”), kui Calculaator on Lehemeistri aknas. Siis kehtib ainult see: seadete faili
+    /// oma teema ei muuda välimust, et kogu programm oleks ühte värvi. null = eraldi programm, kehtib oma seade.</summary>
+    public static string? HostTheme { get; set; }
+
     /// <summary>Raised after the palette has been swapped (also when the same theme is applied again).</summary>
     public static event EventHandler? ThemeChanged;
 
+    private const int DarkTitleBarAttribute = 20; // DWMWA_USE_IMMERSIVE_DARK_MODE
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>Akna tiitelriba sama tooniga nagu sisu (peaaken ja kõik dialoogid).</summary>
+    public static void ApplyTitleBar(Window window)
+    {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return;
+        int dark = IsDark ? 1 : 0;
+        try { _ = DwmSetWindowAttribute(handle, DarkTitleBarAttribute, ref dark, sizeof(int)); }
+        catch (EntryPointNotFoundException) { /* vanem Windows: tavaline tiitelriba */ }
+        catch (DllNotFoundException) { /* vanem Windows: tavaline tiitelriba */ }
+    }
+
     public static void Apply(string? theme)
     {
+        theme = HostTheme ?? theme;
         bool dark = string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase);
         var resources = Application.Current.Resources.MergedDictionaries;
         var palette = new ResourceDictionary

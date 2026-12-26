@@ -198,6 +198,7 @@ public partial class NestPage
                     PierceCount = p.PierceCount,
                     FilePath = file,
                     Outlines = p.Outlines ?? new(),
+                    Contours = p.Contours ?? new(),
                     OpenCutPaths = PartPathGeometry.CopyAll(p.OpenCutPaths),
                     EngravingPaths = PartPathGeometry.CopyAll(p.EngravingPaths)
                 });
@@ -898,6 +899,15 @@ public partial class NestPage
         DrawSheet(_currentSheetIdx);
     }
 
+
+    /// <summary>Kõik, mida kasutaja Nestingu reeglites muuta saab, ühe tekstina: salvestamata töö kontroll (MainWindow.WorkState). Suum ja
+    /// valitud leht ei ole muudatus.</summary>
+    internal string RulesText()
+    {
+        var rules = CaptureWorkspaceRules();
+        return string.Join("|", TxtGap?.Text, TxtMargin?.Text, TwinLineOn, GetRotateStep(), TxtAllowedAngles?.Text, ChkAllowMirror?.IsChecked, rules.Direction, rules.LongSide,
+            rules.Trim, rules.Corner, string.Join(";", SharedState.AdditionalSheetSizes));
+    }
 
     public ProjectNestingState ExportProjectNestingState()
     {

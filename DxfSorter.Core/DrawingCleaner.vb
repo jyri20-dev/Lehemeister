@@ -140,7 +140,7 @@ Public NotInheritable Class DrawingCleaner
         Return result.WithRuleLayers(matched, "Kihireeglite järgi eemaldati CAD-i vormistuskihid: " & described & ". Kihi saab kihiloendis tagasi võtta.")
     End Function
 
-    ' 1.13.46: IGES (IgesDrawing) teisendatakse enne puhastust DXF-iks; teisenduse kokkuvõte on esimene hoiatus.
+    ' 1.13.46, 1.42.0: IGES ja GEO (ForeignDrawing) teisendatakse enne puhastust DXF-iks; teisenduse kokkuvõte on esimene hoiatus.
     Private Shared Function AnalyzeWithSource(filename As String, options As CleaningOptions) As CleaningPlan
         Dim igesNote As String = Nothing
         Dim plan = AnalyzeOnce(filename, options, igesNote)
@@ -152,7 +152,7 @@ Public NotInheritable Class DrawingCleaner
         filename = Path.GetFullPath(filename)
         Dim snapshot = Drawing.ReadInputBytes(filename)
         Dim sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot))
-        If IgesDrawing.IsIges(filename) Then snapshot = IgesDrawing.ToDxfBytes(snapshot, igesNote)
+        If ForeignDrawing.Needs(filename) Then snapshot = ForeignDrawing.ToDxfBytes(filename, snapshot, igesNote)
         Dim dwg As DwgCleaningInput = Nothing
         If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then
             dwg = DwgCleaningInput.Read(snapshot, options)

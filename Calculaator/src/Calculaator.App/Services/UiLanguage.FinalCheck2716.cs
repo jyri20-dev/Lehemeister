@@ -57,7 +57,7 @@ public static partial class UiLanguage
         ["legacy: paletivahetus on 2.7.15 inimfaktoris (pallet_change_min), topelt ei arvestata"] = "legacy: the pallet change is in the 2.7.15 human factor (pallet_change_min), not counted twice",
         ["human_factor.json laadimata (2.7.15)"] = "human_factor.json not loaded (2.7.15)",
         ["Inimfaktor"] = "Human factor", ["2.7.15 mudel (masina käsitsemisajad)"] = "2.7.15 model (machine handling times)",
-        ["KOGUAEG"] = "TOTAL TIME", ["masinaaeg"] = "machine time", ["inimfaktor"] = "human factor", ["läbilaskeaeg"] = "throughput time",
+        ["Koguaeg"] = "Total time", ["masinaaeg"] = "machine time", ["inimfaktor"] = "human factor", ["läbilaskeaeg"] = "throughput time",
         ["ajad kinnitamata (hinnang)"] = "times unconfirmed (estimate)",
         ["lehtede arv hinnanguline"] = "sheet count estimated", ["Lehti nestist"] = "Sheets from the nest",
         ["Profiil 2.7.15: lõikeajad täpselt nagu 2.7.15-s."] = "Profile 2.7.15: cutting times exactly as in 2.7.15.",

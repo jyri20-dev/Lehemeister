@@ -6,7 +6,7 @@ public static partial class UiLanguage
     private static readonly Dictionary<string, string> English2731Reeglid = new(StringComparer.Ordinal)
     {
         ["Detailide vahe"] = "Part spacing", ["Servavaru"] = "Edge margin", ["Pööramine"] = "Rotation",
-        ["Jääk jääb"] = "Remnant at", ["Jäägi äralõige"] = "Remnant cut-off", ["TÄPSEM"] = "ADVANCED",
+        ["Jääk jääb"] = "Remnant at", ["Jäägi äralõige"] = "Remnant cut-off", ["Täpsem"] = "Advanced",
         ["Vaba 90°"] = "Free 90°", ["Vaba 45°"] = "Free 45°", ["0° ja 180°"] = "0° and 180°", ["Ainult 0°"] = "Only 0°",
         ["Käsitsi…"] = "Custom…", ["Paremale"] = "Right", ["Üles"] = "Top",
         ["Üks sirge lõige"] = "One straight cut", ["Kaks lõiget"] = "Two cuts", ["Astmeline"] = "Graded", ["Ei eraldata"] = "Not separated",

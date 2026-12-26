@@ -24,12 +24,53 @@ Partial Friend NotInheritable Class CadWorkspace
         Return If(root.Focused, root, Nothing)
     End Function
 
+    ''' <summary>1.43.0: paremal paneelil (leht, toru, import) on kursor väljal.</summary>
+    Private Function PanelTyping() As Panel
+        Return {partBar, sheetPanel, tubePanel, importPanel}.FirstOrDefault(Function(one) one.Visible AndAlso one.ContainsFocus)
+    End Function
+
+    ''' <summary>Lint, lõuend ja klahvid võtavad enne pooleli välja arvesse: muidu läheks tööle või faili vana mõõt.
+    ''' False: väljal oli mõõt, mida detail ei luba (põhjus on käsureal).</summary>
+    Private Function CommitPanel() As Boolean
+        If PanelTyping() Is Nothing Then Return True
+        Refused = False
+        FocusCanvas()
+        Return Not Refused
+    End Function
+
+    ' Tab liigub paneeli järgmisele nähtavale väljale (Shift+Tab eelmisele); lahkumine kinnitab väärtuse.
+    Private Shared Sub NextField(panel As Panel, back As Boolean)
+        Dim list = Function() panel.Controls.Cast(Of Control)().Where(Function(one) one.Visible AndAlso one.Enabled AndAlso (TypeOf one Is TextBoxBase OrElse TypeOf one Is ComboBox)).OrderBy(Function(one) one.Top).ThenBy(Function(one) one.Left).ToList()
+        Dim fields = list(), at = fields.FindIndex(Function(one) one.ContainsFocus)
+        If fields.Count = 0 Then Return
+        Dim target = fields(((at + If(back, -1, 1)) Mod fields.Count + fields.Count) Mod fields.Count)
+        target.Focus()
+        ' Lahkumine võis detaili uuesti ehitada ja sihtvälja hetkeks peita (valitud sein või ava): siis läheb kursor sinna uuesti.
+        If Not target.ContainsFocus AndAlso target.Visible Then target.Focus()
+        TryCast(target, TextBoxBase)?.SelectAll()
+    End Sub
+
     Private Function HandleCadKey(keyData As Keys) As Boolean
         Dim plain = keyData And Keys.KeyCode
+        ' 1.43.0: paneeli väljal kuuluvad Enter, Esc ja Tab väljale. Enne võttis need CADability ja trükitud mõõt jäi rakendamata.
+        Dim panel = PanelTyping()
+        If panel IsNot Nothing AndAlso (keyData = Keys.Enter OrElse keyData = Keys.Escape OrElse keyData = Keys.Tab OrElse keyData = (Keys.Shift Or Keys.Tab)) Then
+            If keyData = Keys.Enter OrElse keyData = Keys.Escape OrElse panel Is importPanel Then Return False
+            NextField(panel, (keyData And Keys.Shift) = Keys.Shift)
+            Return True
+        End If
+        ' Ctrl+A väljal valib välja teksti, mitte joonise.
+        If panel IsNot Nothing AndAlso keyData = (Keys.Control Or Keys.A) AndAlso (TypeOf FocusedLeaf(Me) Is TextBoxBase OrElse TypeOf FocusedLeaf(Me) Is ComboBox) Then
+            PickWhole(FocusedLeaf(Me), True)
+            Return True
+        End If
+        ' 1.44.0: loendi (materjal, paksus, kiht …) nooled valivad loendist. Enne võttis need CADability ja loend ei liikunud.
+        If (keyData = Keys.Up OrElse keyData = Keys.Down OrElse keyData = Keys.PageUp OrElse keyData = Keys.PageDown OrElse keyData = Keys.F4 OrElse keyData = (Keys.Alt Or Keys.Down)) AndAlso
+            TypeOf FocusedLeaf(Me) Is ComboBox Then Return False
         ' Käsurida (2D): Enter = OK, Ctrl+Enter = Kõik (või kogu joonis vaatesse), nool üles ja alla = varem sisestatud väärtused.
         If LineInput() Then
             Dim steps = RunningSteps()
-            Dim typing2D = TypeOf FocusedLeaf(Me) Is ComboBox OrElse copiesBox.ContainsFocus OrElse sheetPanel.ContainsFocus OrElse importPanel.ContainsFocus
+            Dim typing2D = TypeOf FocusedLeaf(Me) Is ComboBox OrElse copiesBox.ContainsFocus OrElse sheetPanel.ContainsFocus OrElse tubePanel.ContainsFocus OrElse importPanel.ContainsFocus
             If keyData = (Keys.Control Or Keys.Enter) Then
                 If steps IsNot Nothing AndAlso steps.CanTakeAll Then steps.TakeAll() Else SendCommand("MenuId.Zoom.Total")
                 Return True
@@ -72,6 +113,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 Case Keys.Control Or Keys.X : shortcut = "Edit.Cut"
                 Case Keys.Control Or Keys.V : shortcut = "Edit.Paste"
             End Select
+            If shortcut IsNot Nothing AndAlso shortcut <> "Edit.Undo" AndAlso shortcut <> "Edit.Redo" AndAlso ShortcutOnBodies(shortcut) Then Return True
             If shortcut IsNot Nothing Then
                 Dim kept = RunningSteps()
                 ' Tagasivõtmine käsu ajal ei lõpeta käsku; muu kiirklahv (kopeeri, kleebi, vali kõik) lõpetab selle enne.

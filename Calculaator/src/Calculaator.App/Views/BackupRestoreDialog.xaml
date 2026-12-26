@@ -8,7 +8,7 @@
     <!-- 2.7.16 ConfigData varukoopiad (ConfigBackups): loend ja valitud varukoopia taastamine kõik-või-mitte-midagi.
          Konstruktor ei loe faile; loendi annab kutsuja. -->
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="8" Margin="14">
+            BorderThickness="1" CornerRadius="0" Margin="14">
         <DockPanel Margin="18">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <TextBlock Text="Taasta varukoopiast" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>

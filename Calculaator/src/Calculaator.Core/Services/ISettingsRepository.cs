@@ -28,6 +28,8 @@ public interface ISettingsRepository
     /// <summary>Uuendab materials.json-is ainult hinnaväljad (price_per_kg, price_per_m2) võtme (Key) järgi.
     /// Kõik muud väljad ja tundmatud materjalid failis jäävad muutmata.</summary>
     Task SaveMaterialPricesAsync(IReadOnlyList<MaterialConfig> materials, CancellationToken ct = default);
+    /// <summary>2.7.33: kirjutab antud materjalide tiheduse (võti → g/cm³), muu jääb samaks; tagastab varukoopia tee.</summary>
+    Task<string> SaveMaterialDensitiesAsync(IReadOnlyDictionary<string, double> densities, CancellationToken ct = default);
 
     /// <summary>Eemaldab materials.json-ist need kirjed, mille võti (Key) esineb <paramref name="keys"/>-is.
     /// Tundmatu võti jäetakse vaikimisi vahele.</summary>

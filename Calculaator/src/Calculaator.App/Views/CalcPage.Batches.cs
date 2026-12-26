@@ -50,6 +50,9 @@ namespace FinestSteelCalculator.App.Wpf.Views
             // LTT katvus iga partii masina kohta (ekraanil oleva partii kinnitatud lõppkontroll kattis selle juba).
             foreach (var b in batches.Where(b => b.Rows.Count > 0 && !(b.IsActive && FinalCheckGate.ConfirmedForCurrentInput)))
                 if (!ConfirmLttCoverage(b.Machine, b.Rows)) return;
+            if (!MonitorDataGate.Confirm(Window.GetWindow(this) ?? HostWindow, batches.Where(b => b.Rows.Count > 0).SelectMany(b =>
+                    MonitorSheetWriter.DataErrors(b.Rows.Select(r => MonitorPartLine.From(r.ToPart(), r.Quantity)), SharedState.Materials, b.Machine?.MonitorCodeOrDefault ?? string.Empty)
+                        .Select(error => $"{b.Label}: {error}")).ToList())) return;
 
             var dlg = new SaveFileDialog
             {

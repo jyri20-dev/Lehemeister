@@ -90,8 +90,8 @@ public static class MultiPartDxfDetector
             double minY = allPts.Min(p => p.Y), maxY = allPts.Max(p => p.Y);
             double w = maxX - minX, h = maxY - minY;
 
-            // Perimeetri ja pindala arvutus
-            double outerPerim  = outerOutlines.Sum(o => Perimeter(o));
+            // Lõikepikkus: välispiir JA avad (2.7.33: varem ainult välispiir, kuigi torked loeti avadega – aeg tuli liiga väike).
+            double cutLength   = groupOutlines.Sum(o => Perimeter(o));
             double outerArea   = outerOutlines.Sum(o => Math.Abs(SignedArea(o)));
             double holesArea   = holeOutlines.Sum(o => Math.Abs(SignedArea(o)));
             double netArea     = Math.Max(0, outerArea - holesArea);
@@ -100,18 +100,17 @@ public static class MultiPartDxfDetector
             var p = new Part
             {
                 Id           = Guid.NewGuid().ToString("N")[..8],
-                Name         = groupOutlines.Count > 1
-                               ? $"{source.Name}_osa{partIndex + 1}"
-                               : source.Name,
+                Name         = $"{source.Name}_osa{partIndex + 1}",   // 2.7.33: ka avadeta detailid saavad oma nime (Monitoris eristatavad)
                 WidthMm      = Math.Round(w, 2),
                 HeightMm     = Math.Round(h, 2),
                 ThicknessMm  = source.ThicknessMm,
                 Quantity     = source.Quantity,
                 MaterialKey  = source.MaterialKey,
-                PerimeterMm  = Math.Round(outerPerim, 2),
+                PerimeterMm  = Math.Round(cutLength, 2),
                 PierceCount  = pierces,
                 FilePath     = source.FilePath,
                 Outlines     = groupOutlines,
+                Contours     = ContourGeometry.FromOutlines(groupOutlines),   // LTT klassid ja nurgad nagu ühe detailiga failil
                 SourceType   = source.SourceType,
             };
 

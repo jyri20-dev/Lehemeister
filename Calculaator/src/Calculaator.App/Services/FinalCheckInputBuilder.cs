@@ -62,8 +62,7 @@ public static class FinalCheckInputBuilder
     public static MaterialConfig? SelectedMaterial(string? groupLabel, string? mark, double? thicknessMm)
     {
         if (!Chosen(groupLabel) || !Chosen(mark)) return null;
-        var candidates = SharedState.Materials.Where(m => m.GroupLabel == groupLabel && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper))
-            .OrderBy(m => m.Mark.Contains("kliendi", StringComparison.OrdinalIgnoreCase) ? 1 : 0).ThenBy(m => m.Mark.Length).ToList();
+        var candidates = SharedState.ChosenFirst().Where(m => m.GroupLabel == groupLabel && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper)).ToList();
         if (candidates.Count == 0) return null;
         if (thicknessMm is double t)
         {
@@ -200,6 +199,7 @@ public static class FinalCheckInputBuilder
                 MaterialMatchesSelected = materialMatches,
                 BoxMaterialMissing = isBox && mat == null,
                 PriceMissing = mat != null && mat.PricePerKg <= 0 && mat.PricePerM2 <= 0,
+                DensityDoubt = mat != null && MaterialDensity.IsDoubtful(mat) ? (mat.Density, MaterialDensity.Expected(mat.Mark)!.Value) : null,
                 WidthMm = np.WidthMm > 0 ? np.WidthMm : row.Width,
                 HeightMm = np.HeightMm > 0 ? np.HeightMm : row.Height,
                 WeightKgPerPiece = row.WeightKg,

@@ -127,9 +127,15 @@ Partial Friend NotInheritable Class CadWorkspace
             RunningSteps()?.Current IsNot Nothing AndAlso RunningSteps().Current.WantsFence Then BeginInvoke(New System.Action(AddressOf RefreshMarks))
         If m.Msg = KeyDownMessage Then
             decimalKey = m.WParam.ToInt64() = &H6EL
-            Return m.WParam.ToInt64() = 27 AndAlso EscapeStopsCommand(m.HWnd)
+            ' Paneeli väljal tühistab esimene Esc sisestuse (väli ise), alles järgmine lõpetab käsu.
+            Return m.WParam.ToInt64() = 27 AndAlso PanelTyping() Is Nothing AndAlso EscapeStopsCommand(m.HWnd)
         End If
         If m.Msg = CharMessage Then Return ExactTakesChar(m)
+        ' 1.43.0: klõps lõuendil kinnitab enne paneeli pooleli välja (muidu käib klõps detaili kohta, mida kohe enam ei ole).
+        If m.Msg = LeftDownMessage AndAlso cad IsNot Nothing AndAlso PanelTyping() IsNot Nothing Then
+            Dim surface = TryCast(cad.CadCanvas, Control)
+            If surface IsNot Nothing AndAlso surface.IsHandleCreated AndAlso m.HWnd = surface.Handle Then CommitPanel()
+        End If
         If ZoomGesture(m) OrElse SpaceGesture(m) OrElse ScenePointer(m) Then Return True
         If m.Msg <> MouseMoveMessage AndAlso m.Msg <> LeftDownMessage AndAlso m.Msg <> LeftUpMessage Then Return False
         If cad Is Nothing OrElse Not draftStyle Then Return False

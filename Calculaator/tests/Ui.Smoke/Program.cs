@@ -1131,7 +1131,7 @@ void Run()
         var anonymousBox = (CheckBox)usageTab.FindName("ChkUsageAnonymous");
         Check((string)enabledBox.Content == "Kogu kasutusandmeid ja saada serverisse" && (string)anonymousBox.Content == "Saada anonüümselt (ilma kasutajanimeta)"
               && UiLanguage.Translate((string)enabledBox.Content, "en") == "Collect usage data and send it to the server"
-              && UiLanguage.Translate("MIDA EI KOGUTA", "en") == "WHAT IS NOT COLLECTED",
+              && UiLanguage.Translate("Mida ei koguta", "en") == "What is not collected",
             "usage data tab: Jüri's wording and English translations");
         var usageTexts = LogicalDescendants(usageTab).OfType<FrameworkElement>().Where(e => !e.Name.StartsWith("Txt", StringComparison.Ordinal))
             .SelectMany(e => new[] { (e as TextBlock)?.Text, (e as ContentControl)?.Content as string, e.ToolTip as string })
@@ -1240,7 +1240,7 @@ void Run()
             Check(hiddenWhenEmpty && badge.Visibility == Visibility.Visible, $"{pageType.Name}: the {textName} badge is collapsed while empty and visible with text");
         }
 
-        // (d) dark theme ComboBox: the template's box background is the palette's Theme.Background.FFFFFF (dark: #192839),
+        // (d) dark theme ComboBox: the box has the input background of the palette (2.7.33: Theme.Named.Panel2Brush, as in Lehemeister),
         //     not a SystemColors grey, and the text stays readable on it; the drop-down list background is a palette key too.
         ResourceDictionary Palette(string theme) => new() { Source = new Uri($"pack://application:,,,/Calculaator;component/Themes/Theme.Palette.{theme}.xaml", UriKind.Absolute) };
         string appXaml = File.ReadAllText(Path.Combine(SourceRoot(), "src", "Calculaator.App", "App.xaml"));
@@ -1261,8 +1261,8 @@ void Run()
             toggle.ApplyTemplate();
             var bd = (Border)toggle.Template.FindName("Bd", toggle);
             Color box = ((SolidColorBrush)bd.Background).Color, text = ((SolidColorBrush)combo.Foreground).Color;
-            Color darkBox = ((SolidColorBrush)Palette("Dark")["Theme.Background.FFFFFF"]).Color;
-            Check(box == darkBox && Contrast(text, box) >= 4.5, $"dark theme ComboBox: box {box} is the palette's Theme.Background.FFFFFF {darkBox}, text {text} contrast {Contrast(text, box):0.0}");
+            Color darkBox = ((SolidColorBrush)Palette("Dark")["Theme.Named.Panel2Brush"]).Color;
+            Check(box == darkBox && Contrast(text, box) >= 4.5, $"dark theme ComboBox: box {box} is the palette's input background Theme.Named.Panel2Brush {darkBox}, text {text} contrast {Contrast(text, box):0.0}");
             var editable = new ComboBox { IsEditable = true };
             host.Children.Add(editable);
             host.UpdateLayout();

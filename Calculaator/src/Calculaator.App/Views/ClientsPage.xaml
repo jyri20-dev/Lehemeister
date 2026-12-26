@@ -18,7 +18,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -37,12 +37,12 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.1570C8}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.1264B3}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -110,7 +110,7 @@
             </Grid.RowDefinitions>
 
             <!-- Uue kliendi lisamine -->
-            <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="6" Padding="14">
+            <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0" Padding="14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -127,7 +127,7 @@
             </Border>
 
             <!-- Nimekiri -->
-            <Border Grid.Row="2" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="6" Padding="0">
+            <Border Grid.Row="2" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0" Padding="0">
                 <DataGrid x:Name="ClientsGrid"
                           AutoGenerateColumns="False" CanUserAddRows="False"
                           SelectionMode="Extended" SelectionUnit="FullRow"

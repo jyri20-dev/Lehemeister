@@ -547,7 +547,7 @@ Partial Public Class MainForm
         Dim dxf = drawings.FirstOrDefault(Function(f) IsExtension(f, ".dxf"))
         Dim pdf = drawings.FirstOrDefault(Function(f) IsExtension(f, ".pdf"))
         If dxf IsNot Nothing AndAlso pdf IsNot Nothing Then Return New List(Of NasShare.ShareFile) From {dxf, pdf}
-        For Each extension In {".step", ".stp", ".dxf", ".dwg", ".pdf", ".bpx"}
+        For Each extension In {".step", ".stp", ".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl", ".pdf", ".bpx"}
             Dim found = drawings.FirstOrDefault(Function(f) IsExtension(f, extension))
             If found IsNot Nothing Then Return New List(Of NasShare.ShareFile) From {found}
         Next

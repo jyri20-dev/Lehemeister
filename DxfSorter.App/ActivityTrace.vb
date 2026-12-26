@@ -6,12 +6,15 @@ Friend NotInheritable Class ActivityTrace
     Private ReadOnly window As Form
     Private ReadOnly notice As ToolStripStatusLabel
     Private ReadOnly attached As New HashSet(Of Control)
+    ' Aknad, millel on oma jälg. Põhiakna sees avatud tööaken (Joonestus, Painutus) kirjutab oma sündmused ise: enne oli iga rida logis kaks korda (1.44.0).
+    Private Shared ReadOnly traced As New Runtime.CompilerServices.ConditionalWeakTable(Of Form, ActivityTrace)
     Private latestError As Boolean
     ' 1.13.32: kas olekuribal olev probleemiteade on värske (punane/kollane) või juba halliks märgitud.
     Private fresh As Boolean
 
     Public Sub New(form As Form, label As ToolStripStatusLabel)
         window = form : notice = label
+        traced.AddOrUpdate(form, Me)
         Attach(form)
         AddHandler Diagnostics.IssueRecorded, AddressOf OnIssue
         AddHandler form.Shown, Sub()
@@ -61,6 +64,8 @@ Friend NotInheritable Class ActivityTrace
     End Function
 
     Private Sub Changed(action As String, control As Control)
+        Dim owner = control.FindForm()
+        If owner IsNot Nothing AndAlso owner IsNot window AndAlso traced.TryGetValue(owner, Nothing) Then Return
         Write(action, JsonSerializer.Serialize(New With {.control = Identity(control), .label = If(TypeOf control Is TextBox, DirectCast(control, TextBox).PlaceholderText, control.Text), .value = Value(control), .enabled = control.Enabled, .visible = control.Visible}))
     End Sub
 

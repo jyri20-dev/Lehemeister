@@ -22,7 +22,7 @@ public sealed class DrawingPreparationWindow : Window
     private readonly DrawingOutputFolder outputFolder = new();
     // Mõõtkava ja tegelik laius on sama otsuse kaks külge: ühe muutmine arvutab teise. Raam on punane/kollane, kui mõõtkava ei ole kindel.
     private readonly TextBlock scaleInfo=new(){TextWrapping=TextWrapping.Wrap};
-    private readonly Border scaleFrame=new(){BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(4),Padding=new Thickness(8,4,8,4),Margin=new Thickness(0,6,0,0),Visibility=Visibility.Collapsed};
+    private readonly Border scaleFrame=new(){BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(0),Padding=new Thickness(8,4,8,4),Margin=new Thickness(0,6,0,0),Visibility=Visibility.Collapsed};
     private bool syncingScale;
     private readonly TextBox crop=new(){Text="0;0;100;100"};
     private readonly ComboBox pdfMode=new(),rasterMode=new();

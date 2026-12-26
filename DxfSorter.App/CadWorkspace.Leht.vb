@@ -20,6 +20,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Public Property Folded As FoldedSheet
         ''' <summary>Lahti laotatud kuju; Nothing, kui detail on volditud.</summary>
         Public Property Spread As FoldedSheet
+        ''' <summary>Paindejooned lahti laotatud kujul: joon ja suund (1.44.0).</summary>
+        Public Property Folds As List(Of DrawingBendMark)
         ''' <summary>Uue seina raadius ja tööriista valik siis, kui see detail tehti: tagasivõtmine toob ka need tagasi.</summary>
         Public Property Radius As Double
         Public Property Neutral As Double
@@ -79,7 +81,10 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Function MakeSheet(part As SheetPart, Optional spread As Boolean = False) As IGeoObject
         Dim folded = part.Fold("")
         Dim body As New SheetBody With {.Part = part, .Folded = folded, .Radius = sheetRadius, .Neutral = sheetNeutral, .RadiusTyped = radiusTyped}
-        If spread Then body.Spread = part.Unfolded().Fold("")
+        If spread Then
+            body.Spread = part.Unfolded().Fold("")
+            body.Folds = part.Flatten().Marks.ToList()
+        End If
         Dim block = CADability.GeoObject.Block.Construct()
         block.Name = "Leht"
         For Each row In body.Shown.Lines
@@ -102,6 +107,10 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>Paneb mudelisse uue lehtdetaili või vahetab vana välja (üks tagasivõtmise samm). False: viga on juba käsureal öeldud.</summary>
     Private Function PlaceSheet(part As SheetPart, Optional instead As IGeoObject = Nothing, Optional spread As Boolean = False) As Boolean
         If part Is Nothing Then Return False
+        If instead IsNot Nothing AndAlso Not StillInModel(instead) Then
+            Say("Detail muutus vahepeal: alusta käsku uuesti.")
+            Return False
+        End If
         Try
             Dim body = MakeSheet(part, spread)
             ' Muudatus ei tohi ava painde alla lükata: 3D-s ja STEP-is seda ava siis enam ei oleks.
@@ -114,10 +123,13 @@ Partial Friend NotInheritable Class CadWorkspace
                           If instead IsNot Nothing Then DrawingModel.Remove(instead)
                           DrawingModel.Add(body)
                       End Sub)
+            ' Sama detail lahti või kokku laotatud: joonis, millest see tehti, kehtib edasi.
+            If before IsNot Nothing AndAlso part Is before.Part AndAlso OriginOf(instead) IsNot Nothing Then origins.AddOrUpdate(body, OriginOf(instead))
             sceneHover = Nothing
             ClearGhost()
             If Not fillingPanel Then partNote.Text = PartFacts()
             RefreshMarks()
+            RestartRunning()
             Return True
         Catch ex As InvalidDataException
             Say(ex.Message)

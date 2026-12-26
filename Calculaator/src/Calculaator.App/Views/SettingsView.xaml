@@ -4,7 +4,7 @@
     <Grid Background="{DynamicResource Theme.Background.EEF2F7}">
         <StackPanel Margin="18">
             <TextBlock Text="Seaded" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,16"/>
-            <Border Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="6" Padding="16">
+            <Border Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="0" Padding="16">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

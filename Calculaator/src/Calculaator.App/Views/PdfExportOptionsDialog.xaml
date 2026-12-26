@@ -4,7 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PDF-aruande andmed" Width="540" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Background="{DynamicResource Theme.Background.F4F7FB}">
-    <Border Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="6" BorderBrush="{DynamicResource Theme.BorderBrush.DAE4F0}" BorderThickness="1" Padding="22" Margin="14">
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="0" BorderBrush="{DynamicResource Theme.BorderBrush.DAE4F0}" BorderThickness="1" Padding="22" Margin="14">
         <StackPanel>
             <TextBlock Text="Mida kliendile saadetavas PDF-is peita?" FontWeight="SemiBold"
                        FontSize="17" Foreground="{DynamicResource Theme.Foreground.142239}" Margin="0,0,0,9"/>
@@ -16,7 +16,7 @@
             <CheckBox x:Name="ChkArea" Content="Materjalipind ja kulunud pind" IsChecked="True" Margin="0,4" FontSize="13"/>
             <CheckBox x:Name="ChkUtilization" Content="Lehtede kasutusprotsent" IsChecked="True" Margin="0,4" FontSize="13"/>
             <CheckBox x:Name="ChkSpacing" Content="Detailide vahe ja ääre mõõt" IsChecked="True" Margin="0,4" FontSize="13"/>
-            <Border Background="{DynamicResource Theme.Background.F1F6FC}" CornerRadius="4" Padding="10" Margin="0,14,0,0">
+            <Border Background="{DynamicResource Theme.Background.F1F6FC}" CornerRadius="0" Padding="10" Margin="0,14,0,0">
                 <TextBlock Text="Kliendi nimi, materjal, paksus, lehtede mõõdud, detailide joonised ja kogused jäävad aruandesse."
                            TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.314661}" FontSize="11"/>
             </Border>

@@ -29,18 +29,28 @@ Partial Friend Class BendCheckForm
     Private Sub OpenFlatDrawing()
         Dim fileName As String
         Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Vali pinnalaotuse PDF või DXF/DWG (sama nimega paarilise leiab programm ise)"),
-                                                 .Filter = UiMessage.DialogFilter("Joonis (PDF, DXF, DWG)|*.pdf;*.dxf;*.dwg|PDF|*.pdf|DXF/DWG|*.dxf;*.dwg")}
+                                                 .Filter = UiMessage.DialogFilter("Joonis (PDF, DXF, DWG, GEO, IGES, SVG, PLT)|*.pdf;*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl|PDF|*.pdf|DXF/DWG|*.dxf;*.dwg|GEO, IGES, SVG, PLT|*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl")}
             If lastFolder IsNot Nothing Then dialog.InitialDirectory = lastFolder
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             fileName = dialog.FileName
         End Using
         lastFolder = Path.GetDirectoryName(fileName)
         Try
+            fileName = ReadyDrawing(fileName)
             RunFlatDrawing(fileName)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Pinnalaotuse lugemine", ex, fileName)
         End Try
     End Sub
+
+    ''' <summary>1.42.0: TruTopsi GEO ja IGES teisendatakse DXF-iks (ForeignDrawing); muu fail jääb samaks.</summary>
+    Private Function ReadyDrawing(fileName As String) As String
+        If Not DxfSorter.ForeignDrawing.Needs(fileName) Then Return fileName
+        Dim note As String = Nothing
+        Dim prepared = DxfSorter.ForeignDrawing.AsDxf(fileName, note)
+        ForeignNotice.Tell(Me, fileName, note)
+        Return prepared
+    End Function
 
     ''' <summary>Tavalisest avamisest ("Ava joonis…"): kui PDF-is (või DXF/DWG kõrval olevas sama nimega PDF-is) on paindemärked
     ''' DOWN/UP nurk R, tehakse pinnalaotus ja painete kontroll automaatselt. DWG/DXF joonislehe puhul loetakse märked ja
@@ -61,7 +71,7 @@ Partial Friend Class BendCheckForm
                 Diagnostics.EventInfo("Pinnalaotus: PDF-i paindemärkeid ei saanud lugeda", ex.Message, pdf)
             End Try
             If found IsNot Nothing AndAlso found.Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then
-                lastFolder = Path.GetDirectoryName(fileName)
+                lastFolder = Path.GetDirectoryName(DxfSorter.ForeignDrawing.OriginalOf(fileName))
                 RunFlatDrawing(fileName, found)
                 Return True
             End If
@@ -77,7 +87,7 @@ Partial Friend Class BendCheckForm
         If plainFlat IsNot Nothing AndAlso Not DrawingSheetBends.HasBendLayers(plainFlat.Document) Then Return False
         Dim sheet = ReadSheet(fileName, pdf)
         If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Return False
-        lastFolder = Path.GetDirectoryName(fileName)
+        lastFolder = Path.GetDirectoryName(DxfSorter.ForeignDrawing.OriginalOf(fileName))
         RunFlatDrawing(fileName)
         Return True
     End Function

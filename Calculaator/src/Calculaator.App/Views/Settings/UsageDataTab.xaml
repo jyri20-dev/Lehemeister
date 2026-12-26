@@ -14,8 +14,8 @@
             <Setter Property="Margin" Value="0,2,0,8"/>
         </Style>
         <Style x:Key="USection" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
@@ -29,7 +29,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -37,7 +37,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Margin" Value="0,4,0,6"/>
         </Style>
@@ -64,7 +64,7 @@
             <!-- ── Nõusolek ───────────────────────────────────────────────────────────── -->
             <Border Style="{StaticResource UCard}">
                 <StackPanel>
-                    <TextBlock Text="NÕUSOLEK" Style="{StaticResource USection}"/>
+                    <TextBlock Text="Nõusolek" Style="{StaticResource USection}"/>
                     <CheckBox x:Name="ChkUsageEnabled" Margin="0,4,0,4" Content="Kogu kasutusandmeid ja saada serverisse"
                               Checked="ChkUsage_Changed" Unchecked="ChkUsage_Changed"
                               ToolTip="Valik kehtib ainult selles arvutis selle Windowsi kasutaja jaoks. Väljalülitamine kustutab ka saatmata andmed."/>
@@ -85,7 +85,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="MIDA KOGUTAKSE" Style="{StaticResource USection}"/>
+                        <TextBlock Text="Mida kogutakse" Style="{StaticResource USection}"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• avatud lehed ja nende aeg"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• vajutatud nupud ja menüüd"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• toimingute kestus, nt nesting ja import"/>
@@ -93,7 +93,7 @@
                         <TextBlock Style="{StaticResource UItem}" Text="• programmi versioon"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="MIDA EI KOGUTA" Style="{StaticResource USection}"/>
+                        <TextBlock Text="Mida ei koguta" Style="{StaticResource USection}"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• jooniseid"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• failinimesid"/>
                         <TextBlock Style="{StaticResource UItem}" Text="• kliente"/>
@@ -106,7 +106,7 @@
             <!-- ── Ootel andmed ───────────────────────────────────────────────────────── -->
             <Border Style="{StaticResource UCard}">
                 <StackPanel>
-                    <TextBlock Text="SAATMINE" Style="{StaticResource USection}"/>
+                    <TextBlock Text="Saatmine" Style="{StaticResource USection}"/>
                     <TextBlock Style="{StaticResource UHint}"
                                Text="Andmed saadetakse serverisse iga minuti järel ja programmi sulgemisel. Kui server pole kättesaadav, jäävad need selle arvuti faili (kuni 5000 sündmust) ja saadetakse hiljem."/>
                     <TextBlock x:Name="TxtUsageStatus" Text="" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,10"

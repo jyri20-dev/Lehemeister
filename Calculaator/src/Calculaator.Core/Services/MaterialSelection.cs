@@ -106,6 +106,13 @@ public static class MaterialSelection
             && (string.IsNullOrWhiteSpace(temper) || string.Equals(Temper(material.Mark), temper, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Sama kuvanime ja paksusega laokirjed järjekorras: kõigepealt kasutaja valitud kirje ise (<paramref name="chosen"/>), siis sama täpse
+    /// margiga kirje (muu paksus), siis tavaline kirje enne kliendi oma ja lühim mark. Kuvanimi „S355” katab mitut artiklit (S355 JR, S355 J2, …):
+    /// ilma valitud kirjeta läks impordiaknas valitud „3,0 S355 J2” asemel ridadele ja Monitori esimene ehk „3,0 S355 JR”.</summary>
+    public static IEnumerable<MaterialConfig> Ranked(IEnumerable<MaterialConfig> candidates, MaterialConfig? chosen)
+        => candidates.OrderBy(m => chosen == null ? 0 : m.Key == chosen.Key ? 0 : string.Equals(m.Mark, chosen.Mark, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .ThenBy(m => m.Mark.Contains("kliendi", StringComparison.OrdinalIgnoreCase) ? 1 : 0).ThenBy(m => m.Mark.Length);
+
     public static bool Matches(MaterialConfig material, string? grade, bool film, bool anodized = false, string? temper = null)
     {
         // An explicit legacy grade (AW5754 H111) remains a precise selection.

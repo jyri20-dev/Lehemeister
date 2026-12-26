@@ -51,7 +51,7 @@ Public Class DrawingCleanerForm
     Private busy As Boolean
     ' Laserile (14.12.2026): mitu joonist korraga, mõõtkava kontroll, 1:1 DXF iga detaili kohta (esimene vaheleht).
     Private ReadOnly laserPanel As New LaserPrepPanel()
-    Private ReadOnly tabs As New TabControl With {.Dock = DockStyle.Fill}
+    Private ReadOnly tabs As New ThemedTabs With {.Dock = DockStyle.Fill}
     Private ReadOnly laserPage As New TabPage("Laserile (mitu joonist)")
     Private ReadOnly cleanPage As New TabPage("Puhasta joonis")
 
@@ -183,7 +183,7 @@ Public Class DrawingCleanerForm
         Controls.Add(tabs)
         AppTheme.Apply(Me)
         ' Laserile vahelehel on oma lohistamine (LaserPrepPanel); mujal avab lohistatud DXF/DWG puhastamiseks.
-        FileDrop.Enable(Me, {".dxf", ".dwg", ".igs", ".iges"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
+        FileDrop.Enable(Me, {".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
         AddHandler openFolderButton.Click, Sub()
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
                                                Try
@@ -338,7 +338,7 @@ Public Class DrawingCleanerForm
 
     Private Sub SelectInputFiles(sender As Object, e As EventArgs)
         ' 1.13.46: ka IGES (DxfSorter.IgesDrawing teisendab DXF-iks).
-        Using dialog As New OpenFileDialog With {.Filter = UiMessage.DialogFilter("DXF, DWG ja IGES (*.dxf;*.dwg;*.igs;*.iges)|*.dxf;*.dwg;*.igs;*.iges|" & MainForm.CadFilter & "|IGES (*.igs;*.iges)|*.igs;*.iges"), .Multiselect = True, .CheckFileExists = True}
+        Using dialog As New OpenFileDialog With {.Filter = UiMessage.DialogFilter("DXF, DWG, GEO, IGES, SVG ja PLT|*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl|" & MainForm.CadFilter & "|TruTops GEO (*.geo)|*.geo|IGES (*.igs;*.iges)|*.igs;*.iges"), .Multiselect = True, .CheckFileExists = True}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenInputFiles(dialog.FileNames)
         End Using
@@ -349,7 +349,7 @@ Public Class DrawingCleanerForm
         If busy Then Return
         Try
             Dim chosen = names.SelectMany(Function(item) If(Directory.Exists(item),
-                Directory.EnumerateFiles(item).Where(Function(file) file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.IgesDrawing.IsIges(file)),
+                Directory.EnumerateFiles(item).Where(Function(file) file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.ForeignDrawing.Needs(file)),
                 {item})).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
             If chosen.Count = 0 Then Return
             ' DWG loetakse puhastajas otse (DwgCleaningInput); DXF samuti otse.

@@ -261,6 +261,26 @@ VALUES ('FSC-250101-0900', 'Vana klient', 'disc', 'must_teras__s355__10', 'sent'
     Check(roundTrip.Count == 3 && roundTrip[2].Batch == 2 && roundTrip[2].MachineId == "gaas" && roundTrip[2].CutGas == "O2"
           && roundTrip[0].BatchThicknessMm == 6 && roundTrip[0].CutGas == null && QuoteBatches.IsMultiBatch(roundTrip),
         "p 1.1: rows_json edasi-tagasi säilitab partii väljad");
+    // 2.7.33: pakkumine avaneb samade torgete ja kontuuridega (enne jäi alles ainult ristkülik ühe torkega ja hind tuli väiksem).
+    static List<FinestSteelCalculator.Core.Models.Point2D> Ring(double x, double y, double r, int n)
+        => Enumerable.Range(0, n).Select(i => new FinestSteelCalculator.Core.Models.Point2D(x + r * Math.Cos(2 * Math.PI * i / n), y + r * Math.Sin(2 * Math.PI * i / n))).ToList();
+    var plate = new FinestSteelCalculator.App.Wpf.Models.ProjectRow
+    {
+        Id = "p1", Name = "Plaat", Width = 300, Height = 200, Thickness = 3, Quantity = 2, Perimeter = 3513.3, PierceCount = 101, OpsPrice = 4.5, Mirrorable = true, AllowedAngles = "0;90",
+        Outlines = Enumerable.Range(0, 100).Select(i => Ring(20 + 25 * (i % 10), 20 + 15 * (i / 10), 4, 36)).ToList()
+    };
+    string packed = QuotePart.Pack(plate)!;
+    var plateRow = JsonSerializer.Deserialize<QuoteRowRecord>(JsonSerializer.Serialize(new QuoteRowRecord { Name = "Plaat", Part = packed }))!;
+    var opened = QuotePart.Unpack(plateRow.Part);
+    Check(opened != null && opened.PierceCount == 101 && opened.Outlines.Count == 100 && opened.Outlines[7][3] == plate.Outlines[7][3] && opened.OpsPrice == 4.5
+          && opened.Mirrorable && opened.AllowedAngles == "0;90" && opened.Quantity == 2, $"pakkumise rida hoiab detaili tervikuna ({packed.Length} märki)");
+    plate.PierceCount = 20001;
+    plate.Outlines = Enumerable.Range(0, 20000).Select(i => Ring(i * 7.13, i * 3.77 % 1000, 3 + i % 7 * 0.31, 24)).ToList();
+    string big = QuotePart.Pack(plate)!;
+    var bigOpened = QuotePart.Unpack(big);
+    Check(big.Length <= 300_000 && bigOpened != null && bigOpened.PierceCount == 20001 && bigOpened.Outlines.Count == 0 && bigOpened.Perimeter == plate.Perimeter,
+        $"väga suure detaili kontuurid jäävad pakkumisest välja, torgete arv ja lõikepikkus jäävad ({big.Length} märki)");
+    Check(QuotePart.Unpack(null) == null && QuotePart.Unpack("xx") == null && !singleJson.Contains("Part"), "vana pakkumise rida: detaili ei ole, viga ei teki");
     int batchId = freshRepo.Save(batchQuote);
     var batchLoaded = freshRepo.LoadAll().Single(q => q.QuoteId == batchId);
     Check(batchLoaded.Rows.Count == 3 && QuoteBatches.IsMultiBatch(batchLoaded.Rows) && batchLoaded.JobMin == 62 && batchLoaded.Notes == batchQuote.Notes

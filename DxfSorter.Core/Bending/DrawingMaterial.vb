@@ -15,7 +15,7 @@ Namespace Bending
     ' Materjal joonise tekstist (PDF-i nurgatempel): töökoja PDF-ide võrdluses andis joonise materjal operaatori PL-i, vaikimisi S355MC mitte
     ' (roostevabal kuni ~0,9 mm painde kohta vahet). Tähis → Bystronicu tabeli materjal; tundmatu või mitu eri materjali → ei valita.
     Public Module DrawingMaterial
-        Private ReadOnly Pattern As New Regex("\b(S355\w*|S235\w*|S275\w*|DC0\d|DD1\d|DX5\dD\w*|1\.4\d{3}|AISI\s?3\d\d\w*|EN\s?AW[- ]?\d{4}\w*|AW[- ]?\d{4}\w*|AlMg\d\w*|Hardox\s?\d{3}|Weldox\s?\d{3}|Strenx\s?\d{3}\w*)\b",
+        Private ReadOnly Pattern As New Regex("\b(S355\w*|S235\w*|S275\w*|DC0\d|DD1\d|DX5\dD\w*|St\s?(?:37|44|52)|1\.4\d{3}|AISI\s?3\d\d\w*|EN\s?AW[- ]?\d{4}\w*|AW[- ]?\d{4}\w*|AlMg\d\w*|Hardox\s?\d{3}|Weldox\s?\d{3}|Strenx\s?\d{3}\w*)\b",
                                               RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
         ' Ainult sõna „alumiinium“ ilma sulamita (nt profiilijoonis 3MM ALUMINIUM, kasutaja otsus 11.12.2026: materjal loetakse PDF-ist):
@@ -33,6 +33,9 @@ Namespace Bending
             Dim t = token.ToUpperInvariant().Replace(" ", "").Replace("-", "")
             If t.StartsWith("S355", StringComparison.Ordinal) Then Return "S355MC"
             If t.StartsWith("S235", StringComparison.Ordinal) OrElse t.StartsWith("S275", StringComparison.Ordinal) Then Return "S235JR"
+            ' Vana DIN-i tähis, TruTopsi materjalinimedes (St37-80 = St37, paksus 8,0): St37 = S235, St44 = S275, St52 = S355.
+            If t = "ST37" OrElse t = "ST44" Then Return "S235JR"
+            If t = "ST52" Then Return "S355MC"
             If t.StartsWith("DC0", StringComparison.Ordinal) Then Return "DC01"
             If t.StartsWith("DD1", StringComparison.Ordinal) Then Return "DD11"
             If t.StartsWith("DX5", StringComparison.Ordinal) Then Return "DX51D"
@@ -81,6 +84,8 @@ Namespace Bending
         Public Function CompanionPdf(fileName As String) As String
             If String.IsNullOrEmpty(fileName) Then Return Nothing
             If Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Return fileName
+            ' GEO ja IGES loetakse ajutisest DXF-ist: PDF on algfaili kõrval.
+            fileName = ForeignDrawing.OriginalOf(fileName)
             Dim folder = Path.GetDirectoryName(fileName)
             If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then Return Nothing
             Dim name = Path.GetFileNameWithoutExtension(fileName)

@@ -60,7 +60,7 @@ namespace FinestSteelCalculator.App.Wpf
 
         /// <summary>Partii pink ja materjal (aktiivse partii väärtused on SharedState'is, teistel hetktõmmises).</summary>
         private sealed record BatchInfo(int Index, string MachineId, string? MachineName, string MachineCode, string Group, string Mark, string Temper,
-            double? Thickness, string MaterialKey, string WorkPlanName, string Gas);
+            double? Thickness, string MaterialKey, string WorkPlanName, string Gas, string ChosenKey, string RecordMark);
 
         private BatchInfo BatchInfoAt(int index)
         {
@@ -78,11 +78,26 @@ namespace FinestSteelCalculator.App.Wpf
                 var own = BatchRows(index).Select(r => r.Thickness).Where(t => t > 0).Distinct().ToList();
                 if (own.Count == 1) thickness = own[0];
             }
+            string chosen = (active ? SharedState.SelectedMaterialKey : snap.SelectedMaterialKey) ?? string.Empty;
+            var record = RecordOf(chosen, group, mark, temper, thickness);
             return new BatchInfo(index, machineId, machine?.Name, machine?.MonitorCodeOrDefault ?? "?", group, mark, temper, thickness,
-                PartsListLogic.MaterialKey(group, mark, temper, thickness),
+                PartsListLogic.MaterialKey(group, mark, temper, thickness, record?.Key),
                 (active ? SharedState.SelectedWorkPlanName : snap.WorkPlanName) ?? string.Empty,
-                (active ? SharedState.SelectedCutGas : snap.CutGas) ?? string.Empty);
+                (active ? SharedState.SelectedCutGas : snap.CutGas) ?? string.Empty,
+                chosen, record?.Mark ?? string.Empty);
         }
+
+        /// <summary>Mark nimekirjas: tavaliselt kuvanimi („S355”); kui teisel partiil on sama nimi ja paksus, aga teine laokirje, siis täpne mark
+        /// („S355 J2”), et partiid oleksid eristatavad.</summary>
+        private static string ListMark(BatchInfo info, IReadOnlyList<BatchInfo> all)
+            => info.RecordMark.Length > 0 && all.Any(o => o.Index != info.Index && o.MaterialKey != info.MaterialKey && o.RecordMark.Length > 0
+                && PartsListLogic.MaterialKey(o.Group, o.Mark, o.Temper, o.Thickness) == PartsListLogic.MaterialKey(info.Group, info.Mark, info.Temper, info.Thickness))
+                ? info.RecordMark : info.Mark;
+
+        /// <summary>Materjalide tabeli täpne kirje partii valikute järgi (S355 JR ja S355 J2 on nimekirjas mõlemad „S355”).</summary>
+        private static MaterialConfig? RecordOf(string chosenKey, string group, string mark, string temper, double? thickness)
+            => thickness is not double t ? null : SharedState.ChosenFirst(chosenKey).FirstOrDefault(m => m.GroupLabel == group
+                && MaterialSelection.MatchesDisplay(m, mark, temper) && Math.Abs(m.ThicknessMm - t) < 0.001);
 
         /// <summary>Partii read: aktiivsel <see cref="SharedState.CalcRows"/>, avatud partiil selle seansi read, failist avatud ja veel avamata partiil
         /// projektifaili read teisendatuna (id kirjutatakse faili reale, et partii avamisel tuleks sama id).</summary>
@@ -110,14 +125,12 @@ namespace FinestSteelCalculator.App.Wpf
                 : batch.LiveSheets == null ? PartsListLogic.PlacedCount(batch.Snapshot.Nesting, rowId) : null;
 
         private static string MaterialKeyOf(MaterialConfig m)
-            => PartsListLogic.MaterialKey(m.GroupLabel, MaterialSelection.DisplayGrade(m), MaterialSelection.Temper(m.Mark), m.ThicknessMm);
+            => PartsListLogic.MaterialKey(m.GroupLabel, MaterialSelection.DisplayGrade(m), MaterialSelection.Temper(m.Mark), m.ThicknessMm, m.Key);
 
         /// <summary>Partii materjal materjalide tabelist (rühm, mark, seisund, paksus); muidu esimese rea materjal; null = ei leitud.</summary>
         private MaterialConfig? MaterialOfBatch(BatchInfo info)
         {
-            var byChoice = SharedState.Materials.FirstOrDefault(m => m.GroupLabel == info.Group
-                && MaterialSelection.MatchesDisplay(m, info.Mark, info.Temper) && info.Thickness is double t && Math.Abs(m.ThicknessMm - t) < 0.001);
-            if (byChoice != null) return byChoice;
+            if (RecordOf(info.ChosenKey, info.Group, info.Mark, info.Temper, info.Thickness) is { } byChoice) return byChoice;
             var key = BatchRows(info.Index).FirstOrDefault(r => r.MaterialKey.Length > 0)?.MaterialKey;
             return key == null ? null : SharedState.Materials.FirstOrDefault(m => m.Key == key);
         }
@@ -153,11 +166,11 @@ namespace FinestSteelCalculator.App.Wpf
                 bool isActive = i == active;
                 bool collapsed = hybrid && _collapsedBatches.Contains(batch);
                 string machineText = info.MachineName ?? Tr("pink?", "machine?");
-                string materialText = PartsListLogic.MaterialText(info.Thickness, info.Mark);
+                string materialText = PartsListLogic.MaterialText(info.Thickness, ListMark(info, infos));
                 if (hybrid)
                 {
                     var group = new PartGroupNode(i, batch, !collapsed, OnGroupExpandedChanged);
-                    UpdateGroupNode(group, tabs[i], info, rowsByBatch[i].Count);
+                    UpdateGroupNode(group, tabs[i], info, materialText, rowsByBatch[i].Count);
                     _partNodes.Add(group);
                 }
                 foreach (var row in rowsByBatch[i]) entries.Add(new PartsListLogic.Entry(row.Id, i, info.MachineId, info.MaterialKey));
@@ -185,12 +198,12 @@ namespace FinestSteelCalculator.App.Wpf
             _allEntries = entries;
         }
 
-        private void UpdateGroupNode(PartGroupNode group, JobBatchTab tab, BatchInfo info, int rows)
+        private void UpdateGroupNode(PartGroupNode group, JobBatchTab tab, BatchInfo info, string materialText, int rows)
         {
             string tip = Tr(
                 "Topeltklõps: muuda pinki / materjali. Parem klõps: partii menüü. Nool: peida / näita detailid.\nCtrl+Shift+klõps pingil: vali sama pingi ja materjaliga detailid; materjalil: kõik sama materjaliga detailid.",
                 "Double-click: change machine / material. Right-click: batch menu. Arrow: hide / show the parts.\nCtrl+Shift+click the machine: select the parts with the same machine and material; the material: all parts with the same material.");
-            group.Update(tab.Number, info.MachineName ?? Tr("pink?", "machine?"), PartsListLogic.MaterialText(info.Thickness, info.Mark),
+            group.Update(tab.Number, info.MachineName ?? Tr("pink?", "machine?"), materialText,
                 Tr($"{rows} det.", $"{rows} parts"), tab.ToolTip + "\n" + tip, tab.State, tab.IsActive);
         }
 
@@ -209,7 +222,8 @@ namespace FinestSteelCalculator.App.Wpf
                 || !string.Equals(e.MachineId, infos[e.Batch].MachineId, StringComparison.OrdinalIgnoreCase))
                 || PartNodes.Any(n => n.IsActiveBatch != (n.BatchIndex == SharedState.ActiveBatchIndex));
             if (shapeChanged || keysChanged) { QueuePartsRefresh(); return; }
-            foreach (var g in groups) UpdateGroupNode(g, tabs[g.BatchIndex], infos[g.BatchIndex], BatchRows(g.BatchIndex).Count);
+            foreach (var g in groups) UpdateGroupNode(g, tabs[g.BatchIndex], infos[g.BatchIndex],
+                PartsListLogic.MaterialText(infos[g.BatchIndex].Thickness, ListMark(infos[g.BatchIndex], infos)), BatchRows(g.BatchIndex).Count);
         }
 
         private void OnGroupExpandedChanged(PartGroupNode group, bool expanded)
@@ -439,7 +453,7 @@ namespace FinestSteelCalculator.App.Wpf
         /// <summary>Kogus teise partii detailil: partii avatakse ja kogus rakendub (pärast sündmust – lahter on parajasti muutmisel).</summary>
         private void SetNodeQuantity(PartNode node, int quantity)
         {
-            if (node.IsActiveBatch && SharedState.CalcRows.Contains(node.Row)) { _calcPage.SetQuantity(new[] { node.Row }, quantity); return; }
+            if (node.IsActiveBatch && SharedState.CalcRows.Contains(node.Row)) { _calcPage.SetQuantity(new[] { node.Row }, quantity); UpdatePartsSummary(); return; }
             string id = node.Row.Id;
             int batch = node.BatchIndex;
             Dispatcher.BeginInvoke(new Action(() =>
@@ -617,7 +631,7 @@ namespace FinestSteelCalculator.App.Wpf
                         var targetPlan = plan ?? PlanOf(srcInfo);
                         var targetMaterial = material ?? sourceMaterial[move.Entries[0].Batch];
                         bool keepThicknessUnset = targetMaterial == null;
-                        targetMaterial ??= SharedState.Materials.FirstOrDefault(m => m.GroupLabel == srcInfo.Group && MaterialSelection.MatchesDisplay(m, srcInfo.Mark, srcInfo.Temper))
+                        targetMaterial ??= SharedState.ChosenFirst(srcInfo.ChosenKey).FirstOrDefault(m => m.GroupLabel == srcInfo.Group && MaterialSelection.MatchesDisplay(m, srcInfo.Mark, srcInfo.Temper))
                             ?? SharedState.Materials.FirstOrDefault();
                         if (targetPlan == null || targetMaterial == null) { failed = true; break; }
                         var targets = Enumerable.Range(0, SharedState.Batches.Count).Select(BatchInfoAt).Select(i => new PartsListLogic.Target(i.MachineId, i.MaterialKey)).ToList();

@@ -182,7 +182,7 @@ public partial class NestPage
             return;
         }
         // Osalise nesti küsimuse esitab lõppkontrolli aken (H10); kinnitatud sõrmejälje korral eraldi enam ei küsita.
-        if (job.IsPartial && !FinalCheckGate.ConfirmedForCurrentInput)
+        if (job.IsPartial && !FinalCheckGate.ConfirmedInWindow)
         {
             var answer = MessageBox.Show(
                 job.PartialMessage + "\n\nKas ekspordid ikkagi nesti kogustega?",
@@ -195,6 +195,7 @@ public partial class NestPage
                 return;
             }
         }
+        if (!MonitorDataAccepted(new[] { job })) return;
 
         var dlg = new SaveFileDialog
         {

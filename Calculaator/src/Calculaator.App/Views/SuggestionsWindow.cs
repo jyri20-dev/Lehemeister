@@ -76,7 +76,7 @@ public sealed class SuggestionsWindow : Window
         IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 70,
         BorderThickness = new Thickness(1), Padding = new Thickness(6, 4, 6, 4),
     };
-    private readonly Border _replyBox = new() { CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), BorderThickness = new Thickness(1) };
+    private readonly Border _replyBox = new() { CornerRadius = new CornerRadius(0), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), BorderThickness = new Thickness(1) };
     private readonly TextBlock _replyHeader = new() { FontSize = 11, FontWeight = FontWeights.Bold };
     private readonly TextBlock _replyText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0) };
     private readonly Button _vote, _edit, _delete, _new, _refresh, _close;
@@ -293,7 +293,7 @@ public sealed class SuggestionsWindow : Window
         _detailText.SetResourceReference(Control.BorderBrushProperty, "Theme.Named.BorderBrush");
         panel.Children.Add(_detailText);
 
-        var card = new Border { Child = panel, Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1) };
+        var card = new Border { Child = panel, Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(1) };
         card.SetResourceReference(Border.BackgroundProperty, "Theme.Named.Panel2Brush");
         card.SetResourceReference(Border.BorderBrushProperty, "Theme.Named.BorderBrush");
         return card;
@@ -416,7 +416,7 @@ public sealed class SuggestionsWindow : Window
         _detailText.Text = s.Text;
         bool hasReply = !string.IsNullOrWhiteSpace(s.AdminReply);
         _replyBox.Visibility = hasReply ? Visibility.Visible : Visibility.Collapsed;
-        _replyHeader.Text = L("VASTUS", "REPLY") + (string.IsNullOrWhiteSpace(s.RepliedBy) ? "" : " – " + s.RepliedBy)
+        _replyHeader.Text = L("Vastus", "Reply") + (string.IsNullOrWhiteSpace(s.RepliedBy) ? "" : " – " + s.RepliedBy)
             + (s.RepliedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "");
         _replyText.Text = s.AdminReply ?? "";
         _vote.Content = s.VotedByMe ? L("Võta hääl tagasi", "Withdraw vote") : L("Hääleta", "Vote");

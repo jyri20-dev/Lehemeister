@@ -3330,6 +3330,212 @@ Avasid painde alas:;Holes in the bend area:;Отверстий в зоне ги�
 Pilt üle kogu akna (F11). Esc toob tagasi.;Picture across the whole window (F11). Esc brings it back.;Изображение во всё окно (F11). Esc возвращает обратно.;
 Mis on pildil: pink, tööriistad, tagapiire, põrand. Takistav osa on alati näha.;What the picture shows: press, tools, back gauge, floor. An obstructing part is always visible.;Что на изображении: пресс, инструменты, задний упор, пол. Мешающая деталь видна всегда.;
 Lohista: painutamine liigub valitud kohta. Paremal on esitamise kiirus.;Drag: bending moves to the chosen point. The playback speed is on the right.;Перетащите: гибка переходит в выбранное место. Справа скорость воспроизведения.;
+Joonis (PDF, DXF, DWG, GEO, IGES, SVG, PLT);Drawing (PDF, DXF, DWG, GEO, IGES, SVG, PLT);Чертёж (PDF, DXF, DWG, GEO, IGES, SVG, PLT);
+Mudelid ja joonised (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT);Models and drawings (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT);Модели и чертежи (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT);
+Joonised (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT, BPX);Drawings (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT, BPX);Чертежи (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT, BPX);
+Joonised (DXF, DWG, GEO, IGES, SVG, PLT);Drawings (DXF, DWG, GEO, IGES, SVG, PLT);Чертежи (DXF, DWG, GEO, IGES, SVG, PLT);
+Joonised (PDF, DXF, DWG, GEO, IGES, SVG, PLT);Drawings (PDF, DXF, DWG, GEO, IGES, SVG, PLT);Чертежи (PDF, DXF, DWG, GEO, IGES, SVG, PLT);
+Joonised ja pildid (DXF, DWG, PDF, GEO, IGES, SVG, PLT, pilt);Drawings and images (DXF, DWG, PDF, GEO, IGES, SVG, PLT, image);Чертежи и изображения (DXF, DWG, PDF, GEO, IGES, SVG, PLT, изображение);
+DXF, DWG, GEO, IGES, SVG ja PLT;DXF, DWG, GEO, IGES, SVG and PLT;DXF, DWG, GEO, IGES, SVG и PLT;
+või klõpsa · STEP, DXF, DWG, PDF, GEO…;or click · STEP, DXF, DWG, PDF, GEO…;или щёлкните · STEP, DXF, DWG, PDF, GEO…;
+Lohista joonis siia (DXF, DWG, PDF, GEO või pilt) või klõpsa avamiseks;Drop a drawing here (DXF, DWG, PDF, GEO or image) or click to open;Перетащите чертёж сюда (DXF, DWG, PDF, GEO или изображение) или нажмите, чтобы открыть;
+Ava: DXF, DWG, PDF, GEO, IGES, SVG, PLT või pilt.;Open: DXF, DWG, PDF, GEO, IGES, SVG, PLT or image.;Открыть: DXF, DWG, PDF, GEO, IGES, SVG, PLT или изображение.;
+Vali STEP-, DXF-, DWG-, PDF-, GEO-, IGES-, SVG- või PLT-fail.;Choose a STEP, DXF, DWG, PDF, GEO, IGES, SVG or PLT file.;Выберите файл STEP, DXF, DWG, PDF, GEO, IGES, SVG или PLT.;
+Võrdle avanenud joonist algse joonisega.;Compare the opened drawing with the original drawing.;Сравните открывшийся чертёж с исходным.;
+Joonise lugemine;Reading the drawing;Чтение чертежа;
+TruTopsi GEO teisendati DXF-iks:;TruTops GEO was converted to DXF:;GEO из TruTops преобразован в DXF:;algus
+SVG teisendati DXF-iks:;SVG was converted to DXF:;SVG преобразован в DXF:;algus
+HPGL teisendati DXF-iks (ühik 0,025 mm):;HPGL was converted to DXF (unit 0.025 mm):;HPGL преобразован в DXF (единица 0,025 мм):;algus
+kriips- või värvilist joont servast servani loeti paindejoonteks (kiht BEND);dashed or coloured lines from edge to edge were read as bend lines (layer BEND);штриховых или цветных линий от края до края прочитано как линии гиба (слой BEND);osa
+nurka ega suunda failis ei ole;the file has no angle or direction;угла и направления в файле нет;osa
+abijoont (TruTops neid laserile ei saada) on kihil;construction lines (TruTops does not send them to the laser) are on layer;вспомогательных линий (TruTops не отправляет их на лазер) на слое;osa
+lugemata elemendid:;elements not read:;непрочитанные элементы:;osa
+vigaseid kirjeid jäi vahele;damaged records skipped:;повреждённых записей пропущено:;osa
+KONTROLLI mõõtu: failis ei ole lehe suurust millimeetrites, ühikuks võeti 1/96 tolli;CHECK the size: the file has no page size in millimetres, 1/96 inch was used as the unit;ПРОВЕРЬТЕ размер: в файле нет размера листа в миллиметрах, единица принята 1/96 дюйма;osa
+KONTROLLI mõõtu: failis on oma mõõtkava (SC), mida siin ei rakendata;CHECK the size: the file has its own scale (SC) which is not applied here;ПРОВЕРЬТЕ размер: в файле свой масштаб (SC), здесь он не применяется;osa
+kontuuri gabariit erineb failis kirjas olevast;contours differ in size from what the file states;контуров отличаются по габариту от указанного в файле;osa
+faili andmed:;file data:;данные файла:;osa
+IGES-is on tasane plaat 3D-pindadena;The IGES file holds a flat plate as 3D surfaces;В IGES плоская пластина в виде 3D-поверхностей;algus
 Tööriistade suund ▾;Tool direction ▾;Направление инструмента ▾;
 Tööriistade suund · pööratud ▾;Tool direction · reversed ▾;Направление инструмента · перевёрнуто ▾;
 Võimalik teise tööriistapaariga;Possible with another tool pair;Возможно с другой парой инструментов;osa
+Toru;Tube;Труба;
+läbi mõlema seina;through both walls;через обе стенки;
+Algus;Start;Начало;
+kaldlõige;angled cut;косой рез;
+sadul torule;saddle for tube;седло под трубу;
+Ümartoru;Round tube;Круглая труба;
+Uus ümartoru: mõõt on paremal paneelil (näiteks 60,3×3), pikkus käsurealt või kahe klõpsuga põrandal.;New round tube: the size is on the right panel (for example 60.3×3), the length from the command line or with two clicks on the floor.;Новая круглая труба: размер на правой панели (например 60,3×3), длина из командной строки или двумя щелчками на полу.;
+Nelikanttoru;Rectangular tube;Профильная труба;
+Uus nelikanttoru: mõõt on paremal paneelil (näiteks 60×40×3), pikkus käsurealt või kahe klõpsuga põrandal.;New rectangular tube: the size is on the right panel (for example 60×40×3), the length from the command line or with two clicks on the floor.;Новая профильная труба: размер на правой панели (например 60×40×3), длина из командной строки или двумя щелчками на полу.;
+Muuda toru pikkust: klõpsa toru otsa lähedal (või lohista sealt) ja anna nihe\; pluss = pikemaks.;Change the tube length: click near a tube end (or drag from there) and give the change\; plus = longer.;Изменить длину трубы: щёлкните у конца трубы (или тяните оттуда) и задайте изменение\; плюс = длиннее.;
+Nihuta toru;Move tube;Переместить трубу;
+Toru uude kohta: klõpsa toru ja siis uut alguse kohta põrandal, või sisesta nihe X Y Z.;Tube to a new place: click the tube, then the new start on the floor, or type the shift X Y Z.;Труба на новое место: щёлкните трубу, затем новое начало на полу, или введите сдвиг X Y Z.;
+Kopeeri toru;Copy tube;Копировать трубу;
+Sama toru uude kohta: klõpsa toru ja siis koopia alguse kohta põrandal, või sisesta nihe X Y Z.;The same tube in a new place: click the tube, then the start of the copy on the floor, or type the shift X Y Z.;Та же труба в новом месте: щёлкните трубу, затем начало копии на полу, или введите сдвиг X Y Z.;
+Pööra toru 90°;Turn tube 90°;Повернуть трубу 90°;
+Klõps torul pöörab seda algusest 90° ümber püsttelje\; Ctrl + klõps tõstab toru püsti või paneb pikali.;A click on a tube turns it 90° about the vertical axis at its start\; Ctrl + click stands the tube up or lays it down.;Щелчок по трубе поворачивает её на 90° вокруг вертикальной оси в начале\; Ctrl + щелчок ставит трубу вертикально или кладёт.;
+Kaldlõige;Angled cut;Косой рез;
+Toru ots kaldu (geering): klõpsa toru küljele otsa lähedal – see külg jääb lühemaks. Arv muudab nurka.;Angled tube end (mitre): click the side of the tube near the end – that side becomes shorter. A number changes the angle.;Конец трубы под углом: щёлкните сторону трубы у конца – эта сторона станет короче. Число меняет угол.;
+Sadul;Saddle;Седло;
+Toru ots istub vastu teist ümartoru: klõpsa toru küljele otsa lähedal. Kaks arvu: teise toru läbimõõt ja telgede nurk.;The tube end fits against another round tube: click the side of the tube near the end. Two numbers: diameter of the other tube and the angle between the axes.;Конец трубы прилегает к другой круглой трубе: щёлкните сторону трубы у конца. Два числа: диаметр другой трубы и угол между осями.;
+Sirge ots;Straight end;Прямой конец;
+Lõike asemel jälle täisnurga all ots: klõpsa toru otsa lähedal.;A square end again instead of the cut: click near the tube end.;Снова прямой конец вместо реза: щёлкните у конца трубы.;
+Ring-ava toru seina: klõpsa kohta või sisesta X,Y (X toru algusest\; Y nelikanttorul nihe külje keskelt, ümartorul suund kraadides).;Round hole in the tube wall: click the place or type X,Y (X from the tube start\; Y is the offset from the middle of the side for a rectangular tube, the direction in degrees for a round tube).;Круглое отверстие в стенке трубы: щёлкните место или введите X,Y (X от начала трубы\; Y у профильной трубы сдвиг от середины стороны, у круглой направление в градусах).;
+Nelinurkne ava toru seina: klõpsa kohta või sisesta X,Y\; kaks arvu (piki risti) muudavad suurust.;Rectangular hole in the tube wall: click the place or type X,Y\; two numbers (along across) change the size.;Прямоугольное отверстие в стенке трубы: щёлкните место или введите X,Y\; два числа (вдоль поперёк) меняют размер.;
+Pikkava toru seina: klõpsa kohta või sisesta X,Y\; kaks arvu (piki risti) muudavad suurust.;Slot in the tube wall: click the place or type X,Y\; two numbers (along across) change the size.;Паз в стенке трубы: щёлкните место или введите X,Y\; два числа (вдоль поперёк) меняют размер.;
+Läbi mõlema seina;Through both walls;Через обе стенки;
+Uued avad lähevad läbi toru mõlema seina.;New holes go through both walls of the tube.;Новые отверстия идут через обе стенки трубы.;
+Korda ava piki toru ja ümber toru: klõpsa ava, siis arv ja samm ning soovi korral arv ja nurk.;Repeat a hole along and around the tube: click the hole, then count and pitch, and if needed count and angle.;Повторить отверстие вдоль и вокруг трубы: щёлкните отверстие, затем количество и шаг, при желании количество и угол.;
+Kustuta ava või lõige;Delete hole or cut;Удалить отверстие или рез;
+Klõpsa ava või toru otsa: ava kaob, lõigatud ots saab jälle sirgeks.;Click a hole or a tube end: the hole disappears, a cut end becomes straight again.;Щёлкните отверстие или конец трубы: отверстие исчезнет, срезанный конец снова станет прямым.;
+Toru välispinna laotus 1 : 1 2D joonisena: prindi, keera ümber toru ja märgi lõikejoon ning avad.;Outer surface of the tube unrolled 1 : 1 as a 2D drawing: print it, wrap it around the tube and mark the cut line and the holes.;Развёртка наружной поверхности трубы 1 : 1 как 2D-чертёж: распечатайте, оберните вокруг трубы и разметьте линию реза и отверстия.;
+Sisesta toru pikkus või klõpsa toru alguspunkti põrandal. Mõõt on paremal paneelil.;Type the tube length or click the start point of the tube on the floor. The size is on the right panel.;Введите длину трубы или щёлкните начало трубы на полу. Размер на правой панели.;
+Pikkus peab olema nullist suurem.;The length must be greater than zero.;Длина должна быть больше нуля.;
+Klõpsa toru lõpp-punkti või sisesta pikkus (suund hiire järgi).;Click the end point of the tube or type the length (direction from the mouse).;Щёлкните конец трубы или введите длину (направление по мыши).;
+Toru on liiga lühike.;The tube is too short.;Труба слишком короткая.;
+Klõpsa toru.;Click a tube.;Щёлкните трубу.;
+Klõpsa toru otsa lähedal: see ots läheb sirgeks.;Click near a tube end: that end becomes straight.;Щёлкните у конца трубы: этот конец станет прямым.;
+Klõpsa toru küljele otsa lähedal: see külg jääb lühemaks. Uus arv muudab nurka (0 = täisnurk).;Click the side of the tube near the end: that side becomes shorter. A new number changes the angle (0 = square).;Щёлкните сторону трубы у конца: эта сторона станет короче. Новое число меняет угол (0 = прямой).;
+Klõpsa toru küljele otsa lähedal. Kaks arvu (60.3 90): teise toru läbimõõt ja telgede nurk\; teine toru kaldub klõpsatud külje poole.;Click the side of the tube near the end. Two numbers (60.3 90): diameter of the other tube and the angle between the axes\; the other tube leans towards the clicked side.;Щёлкните сторону трубы у конца. Два числа (60.3 90): диаметр другой трубы и угол между осями\; другая труба наклонена в сторону щелчка.;
+Klõpsa toru otsa lähedal.;Click near a tube end.;Щёлкните у конца трубы.;
+Kaldlõike nurk peab olema kuni 80°.;The cut angle must be at most 80°.;Угол реза должен быть не больше 80°.;
+Sadula nurk peab olema 20°…160°.;The saddle angle must be 20°…160°.;Угол седла должен быть 20°…160°.;
+Klõpsa ava kohta torul või sisesta X,Y. Uus arv muudab läbimõõtu.;Click the place of the hole on the tube or type X,Y. A new number changes the diameter.;Щёлкните место отверстия на трубе или введите X,Y. Новое число меняет диаметр.;
+Klõpsa ava kohta torul või sisesta X,Y. Kaks arvu (30 20: piki ja risti toruga) muudavad suurust.;Click the place of the hole on the tube or type X,Y. Two numbers (30 20: along and across the tube) change the size.;Щёлкните место отверстия на трубе или введите X,Y. Два числа (30 20: вдоль и поперёк трубы) меняют размер.;
+Ava läheb toru küljele (nelikanttorul tasasele osale).;The hole goes on the side of the tube (on the flat part of a rectangular tube).;Отверстие ставится на сторону трубы (у профильной трубы на плоскую часть).;
+Sisesta avade arv ja samm piki toru, soovi korral ka arv ja nurk ümber toru (näiteks 4 50 või 4 50 2 90\; miinus = teisele poole).;Type the number of holes and the pitch along the tube, and if needed the number and angle around the tube (for example 4 50 or 4 50 2 90\; minus = the other way).;Введите количество отверстий и шаг вдоль трубы, при желании количество и угол вокруг трубы (например 4 50 или 4 50 2 90\; минус = в другую сторону).;
+Avasid, mis torule ei mahtunud:;Holes that did not fit on the tube:;Отверстий, не поместившихся на трубе:;
+Klõpsa ava või toru otsa, mis kustutada.;Click the hole or tube end to delete.;Щёлкните отверстие или конец трубы для удаления.;
+Klõpsa ava või lõigatud otsa. Terve toru kustutab Delete, kui see on valitud.;Click a hole or a cut end. Delete removes the whole tube when it is selected.;Щёлкните отверстие или срезанный конец. Delete удаляет всю трубу, если она выбрана.;
+Klõpsa toru selle otsa lähedal, mida liigutada, või lohista seda.;Click the tube near the end to move, or drag it.;Щёлкните трубу у конца, который нужно сдвинуть, или тяните его.;
+Vii hiir uude kohta ja klõpsa, või sisesta nihe (pluss = pikemaks, miinus = lühemaks).;Move the mouse to the new place and click, or type the change (plus = longer, minus = shorter).;Переведите мышь на новое место и щёлкните, или введите изменение (плюс = длиннее, минус = короче).;
+Klõpsa toru, mida kopeerida.;Click the tube to copy.;Щёлкните трубу для копирования.;
+Klõpsa toru, mida nihutada.;Click the tube to move.;Щёлкните трубу для перемещения.;
+Klõpsa toru alguse uut kohta põrandal või sisesta nihe X Y Z (näiteks 0 500 0).;Click the new start of the tube on the floor or type the shift X Y Z (for example 0 500 0).;Щёлкните новое начало трубы на полу или введите сдвиг X Y Z (например 0 500 0).;
+Klõpsa toru: see pöördub algusest 90° ümber püsttelje. Ctrl + klõps: püsti või pikali.;Click a tube: it turns 90° about the vertical axis at its start. Ctrl + click: upright or lying.;Щёлкните трубу: она повернётся на 90° вокруг вертикальной оси в начале. Ctrl + щелчок: вертикально или горизонтально.;
+Kas kustutan terve toru?;Delete the whole tube?;Удалить всю трубу?;
+Mudelis ei ole toru.;There is no tube in the model.;В модели нет трубы.;
+Mudelis on mitu toru: klõpsa enne see toru, mille laotust vajad.;There are several tubes in the model: first click the tube whose unrolled surface you need.;В модели несколько труб: сначала щёлкните трубу, развёртка которой нужна.;
+Avatud toruna:;Opened as a tube:;Открыто как труба:;
+Nurga raadius;Corner radius;Радиус угла;
+Toru ots;Tube end;Конец трубы;
+Ots;End;Конец;
+Lõige;Cut;Рез;
+Lõike nurk;Cut angle;Угол реза;
+Teine toru Ø;Other tube Ø;Другая труба Ø;
+Telgede nurk;Axis angle;Угол осей;
+Suund (0 = üles);Direction (0 = up);Направл. (0 = верх);
+Telje nihe;Axis offset;Сдвиг оси;
+Toru ava;Hole in tube;Отверстие в трубе;
+Kaugus algusest;From start;От начала;
+Nihe keskjoonest;Off centre line;От оси стороны;
+Laius risti;Width across;Ширина поперёк;
+Teras;Steel;Сталь;
+Roostevaba;Stainless;Нержавейка;
+Alumiinium;Aluminium;Алюминий;
+Ümartoru: läbimõõt × sein (60,3×3). Nelikanttoru: laius × kõrgus × sein (60×40×3). Vali nimekirjast või kirjuta oma.;Round tube: diameter × wall (60.3×3). Rectangular tube: width × height × wall (60×40×3). Choose from the list or type your own.;Круглая труба: диаметр × стенка (60,3×3). Профильная труба: ширина × высота × стенка (60×40×3). Выберите из списка или введите своё.;
+Välisnurga raadius. Tavaline külmvormitud nelikanttoru: 2 × sein\; pressitud alumiiniumtoru: 0,1–0,5.;Outer corner radius. Usual cold formed rectangular tube: 2 × wall\; extruded aluminium tube: 0.1–0.5.;Наружный радиус угла. Обычная холодногнутая профильная труба: 2 × стенка\; прессованная алюминиевая: 0,1–0,5.;
+Üldpikkus pikima serva järgi.;Overall length along the longest edge.;Общая длина по самой длинной кромке.;
+Nurk täisnurga all oleva otsa suhtes: 45 = geering.;Angle from a square end: 45 = mitre.;Угол относительно прямого конца: 45 = под 45°.;
+Suund ümber toru: 0 = üles, 90 = paremale (vaadates toru algusest lõpu poole), 180 = alla.;Direction around the tube: 0 = up, 90 = right (looking from the tube start to its end), 180 = down.;Направление вокруг трубы: 0 = вверх, 90 = вправо (глядя от начала к концу), 180 = вниз.;
+Nurk kahe toru telje vahel: 90 = risti.;Angle between the axes of the two tubes: 90 = square.;Угол между осями двух труб: 90 = под прямым углом.;
+Pikkus piki;Length along;Длина вдоль;
+Lühim külg;Shortest side;Самая короткая сторона;
+Ümbermõõt;Circumference;Периметр;
+Välispind;Outer surface;Наружная поверхность;
+Toru mõõt: ümartoru 60,3×3 või nelikanttoru 60×40×3.;Tube size: round 60.3×3 or rectangular 60×40×3.;Размер трубы: круглая 60,3×3 или профильная 60×40×3.;
+Toru mõõdud peavad olema nullist suuremad.;Tube sizes must be greater than zero.;Размеры трубы должны быть больше нуля.;
+Sein on toru jaoks liiga paks.;The wall is too thick for the tube.;Стенка слишком толстая для трубы.;
+Välisnurga raadius peab olema vähemalt 0,1 mm.;The outer corner radius must be at least 0.1 mm.;Наружный радиус угла должен быть не меньше 0,1 мм.;
+Välisnurga raadius on toru jaoks liiga suur.;The outer corner radius is too large for the tube.;Наружный радиус угла слишком велик для трубы.;
+Sadula jaoks on vaja teise toru läbimõõtu.;The saddle needs the diameter of the other tube.;Для седла нужен диаметр другой трубы.;
+Teine toru on sadula jaoks liiga peenike: see peab olema vähemalt sama lai kui see toru.;The other tube is too thin for a saddle: it must be at least as wide as this tube.;Другая труба слишком тонкая для седла: она должна быть не уже этой трубы.;
+Otste lõiked saavad toru lühemal küljel kokku: tee toru pikemaks või nurk väiksemaks.;The end cuts meet on the short side of the tube: make the tube longer or the angle smaller.;Резы концов сходятся на короткой стороне трубы: сделайте трубу длиннее или угол меньше.;
+mõõdud peavad olema nullist suuremad.;sizes must be greater than zero.;размеры должны быть больше нуля.;osa
+ava on toru jaoks liiga lai (kõrvale mahub sisepinnal kuni;the hole is too wide for the tube (room to the side on the inner surface up to;отверстие слишком широкое для трубы (в сторону на внутренней поверхности до;osa
+mm teljest).;mm from the axis).;мм от оси).;osa
+ava ei mahu toru seinale.;the hole does not fit on the tube wall.;отверстие не помещается на стенке трубы.;osa
+ava ulatub toru otsani.;the hole reaches the tube end.;отверстие доходит до конца трубы.;osa
+ava kattub avaga nr;the hole overlaps hole no.;отверстие перекрывает отверстие №;osa
+Toru pinna servad ristuvad: muuda ava kohta või mõõtu veidi.;Edges on the tube surface cross: change the place or size of the hole slightly.;Кромки на поверхности трубы пересекаются: немного измените место или размер отверстия.;
+Toru pinna serv jäi lahti: muuda ava kohta või mõõtu veidi.;An edge on the tube surface stayed open: change the place or size of the hole slightly.;Кромка на поверхности трубы осталась открытой: немного измените место или размер отверстия.;
+See käsk töötab tavalise kehaga. Kas teen torust keha? Otsi ja avasid siis enam eraldi muuta ei saa (Ctrl+Z toob toru tagasi).;This command works with a plain solid. Make a solid from the tube? Its ends and holes can then no longer be changed separately (Ctrl+Z brings the tube back).;Эта команда работает с обычным телом. Сделать из трубы тело? Концы и отверстия потом нельзя менять отдельно (Ctrl+Z вернёт трубу).;
+Mudelis ei ole lehtdetaili ega toru.;There is no sheet part or tube in the model.;В модели нет листовой детали или трубы.;
+Mudelis on toru. Painutus töötab lehtdetailiga\; toru salvesta STEP-ina.;The model contains a tube. Bending works with sheet parts\; save the tube as STEP.;В модели есть труба. Гибка работает с листовой деталью\; сохраните трубу как STEP.;
+Kustuta ava;Delete hole;Удалить отверстие;
+Tee ots sirgeks;Make end straight;Сделать конец прямым;
+Ava nr;Hole no.;Отв. №;
+Toru ava;Tube hole;Отверстие трубы;algus
+Joonestuse vaates 3D mudel on sakk Toru: vali ümar- või nelikanttoru, sisesta pikkus ja lisa kaldlõiked, sadul või avad. Kõik mõõdud on paremal paneelil. Toru salvestub STEP-ina\; välispinna laotuse saab printida 1 : 1, keerata ümber toru ja märkida selle järgi lõikejoone.;Drawing has a tab Tube in the 3D model view: choose a round or rectangular tube, type the length and add angled cuts, a saddle or holes. All sizes are on the right panel. The tube is saved as STEP\; its unrolled outer surface can be printed 1 : 1, wrapped around the tube and used to mark the cut line.;В черчении в виде 3D-модели есть вкладка Труба: выберите круглую или профильную трубу, введите длину и добавьте косые резы, седло или отверстия. Все размеры на правой панели. Труба сохраняется как STEP\; развёртку наружной поверхности можно распечатать 1 : 1, обернуть вокруг трубы и разметить по ней линию реза.;
+STEP-i lahtilaotus alumiselt poolelt;STEP flat pattern seen from below;Развёртка STEP с нижней стороны;
+põrkab templiga;collides with the punch;сталкивается с пуансоном;osa
+põrkab matriitsiga;collides with the die;сталкивается с матрицей;osa
+põrkab ülemise talaga (templi kinnitus);collides with the upper beam (punch holder);сталкивается с верхней балкой (крепление пуансона);osa
+põrkab lauaga (alumine tala);collides with the table (lower beam);сталкивается со столом (нижняя балка);osa
+juures (vaja;(needed;(нужно;osa
+juba enne painutust.;already before bending.;ещё до гибки.;osa
+äär;flange;полка;osa
+Mis põrkab:;What collides:;Что сталкивается:;algus
+Millega:;With:;С чем:;algus
+Millal:;When:;Когда:;algus
+Kus:;Where:;Где:;algus
+Enne tehtud:;Done before:;Сделано раньше:;algus
+Lahendus:;Solution:;Решение:;algus
+sihtnurk;target angle;целевой угол;osa
+mm paindejoonest tagapiirde pool;mm from the bend line on the back gauge side;мм от линии гиба со стороны упора;osa
+mm paindejoonest operaatori pool;mm from the bend line on the operator side;мм от линии гиба со стороны оператора;osa
+mm matriitsi pinnast;mm from the die surface;мм от поверхности матрицы;osa
+mm templi tipust;mm from the punch tip;мм от кончика пуансона;osa
+mitte midagi (esimene paine);nothing (first bend);ничего (первый гиб);osa
+Paine;bend;гиб;osa
+° juures;°;°;osa
+° üles;° up;° вверх;osa
+° alla;° down;° вниз;osa
+Detail muutus vahepeal: alusta käsku uuesti.;The part changed in the meantime: start the command again.;Деталь тем временем изменилась: начните команду заново.;
+Toru on kopeeritud: Ctrl+V paneb selle teiste kõrvale.;The tube is copied: Ctrl+V places it beside the others.;Труба скопирована: Ctrl+V поместит её рядом с другими.;
+Kopeeri enne toru: klõps torul ja Ctrl+C.;Copy a tube first: click the tube and press Ctrl+C.;Сначала скопируйте трубу: щёлкните трубу и нажмите Ctrl+C.;
+Vali detail klõpsuga: ühe toru või lehe andmed on siis paneelil.;Select a part with a click: the data of that tube or sheet is then on the panel.;Выберите деталь щелчком: данные трубы или листа появятся на панели.;
+Mudelis on toru. See asendatakse ja Ctrl+Z seda tagasi ei too: kui toru on veel vaja, salvesta see enne STEP-ina. Kas jätkan?;The model contains a tube. It will be replaced and Ctrl+Z does not bring it back: if you still need the tube, save it as STEP first. Continue?;В модели есть труба. Она будет заменена, и Ctrl+Z её не вернёт: если труба ещё нужна, сначала сохраните её как STEP. Продолжить?;
+ava peab olema vähemalt 0,5 mm lai.;the hole must be at least 0.5 mm wide.;отверстие должно быть не уже 0,5 мм.;osa
+SVG-faili ei saanud lugeda:;The SVG file could not be read:;Не удалось прочитать SVG-файл:;algus
+SVG-failis ei ole jooni.;There are no lines in the SVG file.;В SVG-файле нет линий.;algus
+See ei ole SVG-joonis.;This is not an SVG drawing.;Это не SVG-чертёж.;
+GEO-failis ei ole jooni;There are no lines in the GEO file;В GEO-файле нет линий;algus
+Plotteri failis ei ole jooni;There are no lines in the plotter file;В файле плоттера нет линий;algus
+Failis on ainult:;The file contains only:;В файле только:;osa
+Fail on vigane, seda ei saanud lugeda;The file is damaged and could not be read;Файл повреждён, прочитать не удалось;algus
+nihe;offset;сдвиг;
+Valitud on toru ava: selle eemaldab Delete.;A tube hole is selected: Delete removes it.;Выбрано отверстие трубы: его удаляет Delete.;
+Lehtdetaili siin ei kopeerita: tee sellest enne keha (Leht kehaks).;A sheet part is not copied here: convert it to a body first (Sheet to body).;Листовая деталь здесь не копируется: сначала преобразуйте её в тело (Лист в тело).;
+Klõpsa enne toru, mida kopeerida.;First click the tube to copy.;Сначала щёлкните трубу для копирования.;
+Failis on ka jooni, mida ei saanud lugeda: avanes ainult leht.;The file also has lines that could not be read: only the sheet was opened.;В файле есть и линии, которые не удалось прочитать: открыт только лист.;
+Tee 3D;Make 3D;Сделать 3D;
+2D joonis.;2D drawing.;2D-чертёж.;
+3D detail: 2D joonisest tehakse kohe 3D.;3D part: the 2D drawing is turned into 3D at once.;3D-деталь: 2D-чертёж сразу превращается в 3D.;
+Detaili materjal: selle ja paksuse järgi tulevad tööriist, siseraadius ja mahaarvamine.;Part material: together with the thickness it gives the tool, inside radius and deduction.;Материал детали: по нему и толщине выбираются инструмент, внутренний радиус и вычет.;
+Joonisel ei ole kinnist kontuuri: 3D detail vajab väliskontuuri, mis on igalt poolt kinni.;The drawing has no closed contour: a 3D part needs an outer contour that is closed all round.;На чертеже нет замкнутого контура: для 3D-детали нужен полностью замкнутый внешний контур.;
+Lehe paksus. 3D mudelis tehakse 2D joonisest kohe selle paksusega detail\; paindejooned volditakse.;Sheet thickness. In the 3D model the 2D drawing becomes a part of this thickness at once\; bend lines are folded.;Толщина листа. В 3D-модели из 2D-чертежа сразу делается деталь этой толщины\; линии гиба складываются.;
+Mõnel paindejoonel ei ole nurka (joonisel küsimärk): anna see 2D joonisel käsuga Muuda painet.;Some bend lines have no angle (question mark on the drawing): set it on the 2D drawing with the Change bend command.;У некоторых линий гиба нет угла (знак вопроса на чертеже): задайте его на 2D-чертеже командой изменения гиба.;
+Paksus peab olema 0,2 kuni 40 mm.;The thickness must be 0.2 to 40 mm.;Толщина должна быть от 0,2 до 40 мм.;
+Selle paksusega ei saa joonisest detaili teha:;A part cannot be made from the drawing with this thickness:;С этой толщиной нельзя сделать деталь из чертежа:;
+Tee 2D joonisest 3D detail. Paindejoontega joonis volditakse kokku, ilma paindejoonteta saab tasase plaadi.;Make a 3D part from the 2D drawing. A drawing with bend lines is folded, without bend lines you get a flat plate.;Сделать 3D-деталь из 2D-чертежа. Чертёж с линиями гиба складывается, без них получается плоская пластина.;
+Toru mõõdud on paremal paneelil.;The tube sizes are on the right panel.;Размеры трубы — на правой панели.;
+Vali ülal ribal paksus: siis tehakse joonisest kohe 3D detail.;Choose the thickness on the bar above: the drawing then becomes a 3D part at once.;Выберите толщину на верхней панели: чертёж сразу станет 3D-деталью.;
+Painutatud kuju näitab nupp Tee 3D.;The Make 3D button shows the bent shape.;Согнутую форму показывает кнопка «Сделать 3D».;
+Joonisel on mitu detaili: klõpsa sellel, millest tehakse 3D detail.;The drawing has several parts: click the one to turn into a 3D part.;На чертеже несколько деталей: щёлкните ту, из которой сделать 3D-деталь.;
+Paindejoon servaga paralleelselt nagu abijoon: anna nurk (90) ja kaugus servast (30), siis klõpsa serva. Joon tuleb kontuurist kontuurini\; 3D-s on detail kohe painutatud.;Bend line parallel to an edge, like a guide line: give the angle (90) and the distance from the edge (30), then click the edge. The line runs from contour to contour\; in 3D the part is bent at once.;Линия гиба параллельно кромке, как вспомогательная линия: введите угол (90) и расстояние от кромки (30), затем щёлкните кромку. Линия идёт от контура до контура\; в 3D деталь сразу согнута.;
+Klõpsa serva detaili pool: paindejoon tuleb kohe. Uus arv muudab kaugust, kaks arvu nurka ja kaugust (45 30). Esc lõpetab.;Click the edge on the part side: the bend line appears at once. A new number changes the distance, two numbers the angle and distance (45 30). Esc ends.;Щёлкните кромку со стороны детали: линия гиба появится сразу. Новое число меняет расстояние, два числа — угол и расстояние (45 30). Esc завершает.;
+Sisesta kaugus servast või klõpsa serva.;Enter the distance from the edge or click the edge.;Введите расстояние от кромки или щёлкните кромку.;
+Sisesta painde nurk või nurk ja kaugus servast (90 30\; miinus = alla), või klõpsa kohe serva. Enter jätab nurga samaks.;Enter the bend angle, or the angle and distance from the edge (90 30\; minus = down), or click the edge right away. Enter keeps the angle.;Введите угол гиба или угол и расстояние от кромки (90 30\; минус = вниз) либо сразу щёлкните кромку. Enter оставляет угол прежним.;
+Selle kaugusega jääb paindejoon detailist välja.;At this distance the bend line would be outside the part.;При таком расстоянии линия гиба окажется вне детали.;
+Lohista joonis siia või klõpsa avamiseks;Drop a drawing here or click to open;Перетащите чертёж сюда или нажмите, чтобы открыть;
+DXF, DWG, PDF, GEO, IGES, SVG, PLT või pilt;DXF, DWG, PDF, GEO, IGES, SVG, PLT or image;DXF, DWG, PDF, GEO, IGES, SVG, PLT или изображение;
+PDF, DXF, DWG, GEO, IGES, SVG või PLT;PDF, DXF, DWG, GEO, IGES, SVG or PLT;PDF, DXF, DWG, GEO, IGES, SVG или PLT;
+Ava: DXF, DWG, GEO, IGES, SVG või PLT.;Open: DXF, DWG, GEO, IGES, SVG or PLT.;Открыть: DXF, DWG, GEO, IGES, SVG или PLT.;
+Ava: PDF, DXF, DWG, GEO, IGES, SVG või PLT, millel on mõõte puudu.;Open: PDF, DXF, DWG, GEO, IGES, SVG or PLT with missing dimensions.;Открыть: PDF, DXF, DWG, GEO, IGES, SVG или PLT, где не хватает размеров.;
+Lisa joonised (DXF, DWG, GEO, IGES, SVG, PLT, ka 10–50 korraga) või lohista need siia.;Add drawings (DXF, DWG, GEO, IGES, SVG, PLT, also 10–50 at once) or drag them here.;Добавьте чертежи (DXF, DWG, GEO, IGES, SVG, PLT, хоть 10–50 сразу) или перетащите их сюда.;
+Paksus failinimest, kontrolli:;Thickness from the file name, please check:;Толщина из имени файла, проверьте:;
+Paksus joonise tekstist, kontrolli:;Thickness from the drawing text, please check:;Толщина из текста чертежа, проверьте:;
+Painde ala ei mahu ära: paindejoon on servale, avale või teisele paindele liiga lähedal.;The bend zone does not fit: the bend line is too close to an edge, a hole or another bend.;Зона гиба не помещается: линия гиба слишком близко к краю, отверстию или другому гибу.;algus
+Sellel 3D detailil ei ole 2D joonist (avatud mudel või 3D-s muudetud): selle teeb 3D mudeli nupp Laotus joonisele.;This 3D part has no 2D drawing (opened model or changed in 3D): the 3D model button Flat to drawing makes one.;У этой 3D-детали нет 2D-чертежа (открытая модель или изменена в 3D): его создаёт кнопка 3D-модели «Развёртка в чертёж».;

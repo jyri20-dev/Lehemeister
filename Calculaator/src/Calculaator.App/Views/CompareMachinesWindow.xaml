@@ -24,7 +24,7 @@
                         <TextBlock x:Name="TxtPartTitle" Text="Detail: —" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12" Margin="0,3,0,0"/>
                     </StackPanel>
                     <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1"
-                            CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                            CornerRadius="0" Padding="10,5" VerticalAlignment="Center">
                         <TextBlock Text="Sama detail · kõik aktiivset masinad" Foreground="{DynamicResource Theme.Foreground.1D4ED8}" FontSize="11.5"/>
                     </Border>
                 </Grid>
@@ -64,11 +64,11 @@
                                Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="11.5" VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Content="  Sulge  " Height="36" Padding="20,0"
                             Background="{DynamicResource Theme.Background.1570C8}" Foreground="{DynamicResource Theme.Foreground.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.1264B3}" BorderThickness="1"
-                            FontSize="13" FontWeight="SemiBold" Cursor="Hand" Click="BtnClose_Click">
+                            FontSize="13" Cursor="Hand" Click="BtnClose_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                         Padding="{TemplateBinding Padding}">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>

@@ -9,8 +9,8 @@ Imports DxfSorter.Import
 Friend NotInheritable Class DrawingAttachmentForm
     Inherits Form
 
-    Friend Shared ReadOnly Extensions As String() = {".dxf", ".dwg", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
-    Friend Const Filter As String = "Joonised ja pildid|*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff"
+    Friend Shared ReadOnly Extensions As String() = {".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
+    Friend Const Filter As String = "Joonised ja pildid|*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff"
 
     Private ReadOnly source As String
     Private Const MarkHint As String = "Lohista joonisel ring või nool ja kirjuta juurde, mis on probleem. Parem nupp nihutab, rullik suumib."
@@ -168,7 +168,7 @@ Friend NotInheritable Class DrawingAttachmentForm
                 Diagnostics.EventInfo("PDF-i eelvaade: lehe pilti ei saanud teha, näitan joonisevaadet", ex.Message, path)
             End Try
         End If
-        If extension = ".dxf" OrElse extension = ".dwg" OrElse extension = ".pdf" Then
+        If extension = ".dxf" OrElse extension = ".dwg" OrElse extension = ".pdf" OrElse DxfSorter.ForeignDrawing.Needs(path) Then
             Dim scene = Await Task.Run(Function() ReadScene(path, extension, pageNumber))
             Using renderer As New SceneCanvas With {.Size = renderSize}
                 renderer.SetScene(scene, Nothing)

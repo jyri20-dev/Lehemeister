@@ -94,6 +94,7 @@ public class DxfImportService : IDxfImportService
         var contours = DxfContourBuilder.Build(collector.Paths, cancellationToken, closeTol);
         if (DxfLayerPolicy.TakeBackOutline(collector, contours, report))
             contours = DxfContourBuilder.Build(collector.Paths, cancellationToken, closeTol);
+        contours = DxfLinetypePolicy.LeaveOutDashed(collector, contours, report, cancellationToken, closeTol);
         if (contours.Rings.Count == 0 && contours.OpenChains.Count == 0)
             throw new InvalidDataException(FormattableString.Invariant(
                 $"DXF-failis ei leitud lõikegeomeetriat: kõik jooned on lühemad kui {closeTol:0.##} mm."))
@@ -462,6 +463,14 @@ public class DxfImportService : IDxfImportService
             yield return new(ImportSeverity.Info, "LAYER_EXCLUDED",
                 $"Mitte-lõikekihid jäeti välja (mõõdud, tekst, painutus, raam): {DxfReadReport.List(r.ExcludedLayers)}.",
                 $"Non-cut layers were left out (dimensions, text, bending, frame): {DxfReadReport.List(r.ExcludedLayers, english: true)}.");
+        if (r.DashedLines > 0)
+            yield return new(ImportSeverity.Info, "DASHED_EXCLUDED",
+                $"Kriips- ja telgjooned (painutus- ja varjatud jooned) jäeti lõikepikkusest välja: {r.DashedLines} joont, kokku {r.DashedLength.ToString("0.#", CultureInfo.InvariantCulture)} mm.",
+                $"Dashed and centre lines (bend and hidden lines) were left out of the cut length: {r.DashedLines} lines, {r.DashedLength.ToString("0.#", CultureInfo.InvariantCulture)} mm in total.");
+        if (r.DashedRings > 0)
+            yield return new(ImportSeverity.Warning, "DASHED_CONTOUR",
+                $"Kriipsjoonega kinnine kontuur jäi lõikest välja: {r.DashedRings} tk, kokku {r.DashedRingLength.ToString("0.#", CultureInfo.InvariantCulture)} mm. Kui see on ava, tee joon joonisel pidevaks ja impordi uuesti.",
+                $"Closed contours drawn dashed were left out of the cut: {r.DashedRings}, {r.DashedRingLength.ToString("0.#", CultureInfo.InvariantCulture)} mm in total. If this is a hole, make the line continuous in the drawing and import it again.");
         if (r.HiddenLayers.Count > 0)
             yield return new(ImportSeverity.Info, "LAYER_HIDDEN",
                 $"Välja lülitatud või külmutatud kihid jäeti välja: {DxfReadReport.List(r.HiddenLayers)}.",

@@ -189,7 +189,7 @@ namespace FinestSteelCalculator.App.Wpf
         private static MaterialConfig? MaterialForThickness(MaterialConfig like, double thickness)
         {
             string grade = MaterialSelection.DisplayGrade(like), temper = MaterialSelection.Temper(like.Mark);
-            return SharedState.Materials.FirstOrDefault(m => m.GroupLabel == like.GroupLabel && MaterialSelection.MatchesDisplay(m, grade, temper)
+            return SharedState.ChosenFirst(like.Key).FirstOrDefault(m => m.GroupLabel == like.GroupLabel && MaterialSelection.MatchesDisplay(m, grade, temper)
                 && Math.Abs(m.ThicknessMm - thickness) < 0.001);
         }
 

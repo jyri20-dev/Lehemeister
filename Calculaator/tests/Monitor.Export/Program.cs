@@ -666,6 +666,23 @@ finally { if (File.Exists(tmp)) File.Delete(tmp); }
         "Monitori API: artiklikood = veerg A (EM-2758_7688+B_16TK, 19 märki); üle 20 märgi joonise nimi → rea nimi (20 märgi piir jääb)");
 }
 
+// ── 2.7.33: puuduvad andmed küsitakse enne faili; mitme detailiga DXF-i lõikepikkus sisaldab avasid ──
+{
+    var good = new MonitorPartLine("a", "HEA", mat.Key, 2, 0.4, CutTimeStatuses.Ltt, 0.6, 3);
+    Check(MonitorSheetWriter.DataErrors(new[] { good }, materials, "LASER1").Count == 0 && MonitorSheetWriter.DataErrors(Array.Empty<MonitorPartLine>(), materials, "").Count == 0, "Monitori andmed: korras read ei anna vigu");
+    var bad = MonitorSheetWriter.DataErrors(new[] { good, good with { Id = "b", Name = "AJATA", CutTimeMin = 0 }, good with { Id = "c", Name = "KAALUTA", WeightKg = 0, Quantity = 0 },
+        good with { Id = "d", Name = "MARGITA", MaterialKey = "ei_ole" } }, materials, " ");
+    Check(bad.Count == 5 && bad[0].Contains("masina kood") && bad[1].Contains("AJATA") && bad[2].Contains("KAALUTA") && bad[3].Contains("kogus") && bad[4].Contains("MARGITA") && bad.All(e => !e.Contains("HEA")),
+        "Monitori andmed: aeg 0, kaal 0, kogus 0, tundmatu materjal ja masina kood nimetatakse: " + string.Join(" | ", bad));
+    static List<Point2D> Box(double x, double y, double w, double h) => new() { new(x, y), new(x + w, y), new(x + w, y + h), new(x, y + h) };
+    var sheet = new Part { Name = "KAKS", FilePath = "KAKS.dxf", WidthMm = 400, HeightMm = 100, Quantity = 1, PerimeterMm = 880,
+        Outlines = new() { Box(0, 0, 100, 100), Box(20, 20, 10, 10), Box(60, 60, 10, 10), Box(300, 0, 100, 100) } };
+    var split = FinestSteelCalculator.Infrastructure.Services.MultiPartDxfDetector.Detect(sheet);
+    Check(split.Count == 2 && Math.Abs(split.Sum(x => x.PerimeterMm) - 880) < 1e-6 && Math.Abs(split[0].PerimeterMm - 480) < 1e-6 && split[0].PierceCount == 3 && split[0].Contours.Count == 3
+          && split[1].Name == "KAKS_osa2" && split[0].Name == "KAKS_osa1",
+        $"mitme detailiga DXF: lõikepikkus avadega ({string.Join(" + ", split.Select(x => x.PerimeterMm))} = 880), oma nimi igal detailil");
+}
+
 // ── Kuldfailid (2.7.16 ptk 6.1): Monitori xlsx vorm ei muutu (GoldenTests.cs) ──
 GoldenTests.Run(Check);
 await GoldenTests.RunHumanFactorAndExporterAsync(Check);

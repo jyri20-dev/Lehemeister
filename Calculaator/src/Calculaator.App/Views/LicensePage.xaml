@@ -5,7 +5,7 @@
 <TextBlock x:Name="Intro" Text="Programmi saab litsentsivõtmeta kasutada 30 päeva esimesest käivitamisest. Seejärel sisesta väljaandja võti ja sama meiliaadress. Võti jääb selles Windowsi kasutajakontos meelde. Võta ühendust administraatoriga või kirjuta jyri.vahter@hotmail.com." TextWrapping="Wrap" Margin="0,12"/>
 <TextBlock Text="Arvuti tunnus (kopeeritav)"/><TextBox x:Name="Device" IsReadOnly="True" Padding="8" Margin="0,6,0,16"/>
 <TextBlock Text="Litsentsi meiliaadress"/><TextBox x:Name="Email" Padding="8" Margin="0,6,0,16"/>
-<Border BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,18"><StackPanel>
+<Border BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="0" Padding="16" Margin="0,0,0,18"><StackPanel>
 <TextBlock Text="Litsents NAS-i kaudu" FontSize="18" FontWeight="SemiBold"/>
 <TextBlock Text="Sisesta halduri antud HTTPS-aadress. Taotlus saadetakse selle arvuti tunnusega; haldur kinnitab litsentsi NAS-i veebihalduses." TextWrapping="Wrap" Margin="0,8"/>
 <TextBox x:Name="NasServer" Padding="8" MinWidth="500" Margin="0,0,0,12"/>

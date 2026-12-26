@@ -87,6 +87,13 @@ Partial Friend NotInheritable Class CadWorkspace
         Step_("Hulknurk", "Kontuur lõikude kaupa: iga lõik punktiga või nurga ja pikkusega.", "polyline", Function() StepsPolygon())
         Step_("Punkt", "Punkt.", "point", Function() StepsPoint())
         Step_("Tekst", "Tekst: sisu, kõrgus ja koht.", "text", Function() StepsText())
+        ' 1.44.0 (Jüri: "joonistamise all võiks olla märgi painde joon"): kohe joonistamise kõrval, enne oli rühm lindi lõpus ja kitsas aknas nimedeta.
+        ribbon.AddGroup("Painutus")
+        Step_("Paindejoon", "Paindejoon servaga paralleelselt nagu abijoon: anna nurk (90) ja kaugus servast (30), siis klõpsa serva. Joon tuleb kontuurist kontuurini; 3D-s on detail kohe painutatud.", "bendline", Function() StepsBendLine(), True)
+        Step_("Kahe punktiga", "Paindejoon kahe punkti vahel: kaldu paine või ainult osa servast.", "bendpoints", Function() StepsBendTwoPoints())
+        Step_("Muuda painet", "Anna joonele teine nurk, raadius või suund. Tavaline joon saab samuti paindejooneks.", "bendchange", Function() StepsBendChange())
+        Act("Tee 3D", "Tee 2D joonisest 3D detail. Paindejoontega joonis volditakse kokku, ilma paindejoonteta saab tasase plaadi.", "foldnow", Sub() PickMode(False))
+        Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending())
         ribbon.AddGroup("Nurgad ja sälgud")
         CornerItems(True)
         ribbon.AddGroup("Paranda")
@@ -100,13 +107,6 @@ Partial Friend NotInheritable Class CadWorkspace
         Step_("Venita X", "Venita horisontaalselt: sisesta venitus, siis tõmba raam ümber punktide.", "stretchx", Function() StepsStretch(Heading.Across))
         ribbon.AddGroup("Mõõt")
         Step_("Mõõt", "Üks käsk kõigi mõõtude jaoks: joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel vahe või nurk, kahel punktil kaugus.", "dimany", Function() StepsDimensionAny(), True)
-        ' 1.28.2: Painutusest toodud laotus läheb pärast muutmist samalt sakilt tagasi.
-        ribbon.AddGroup("Painutus")
-        Step_("Paindejoon", "Paindejoon servaga paralleelselt: vali serv, sisesta kaugus. Joon tuleb kontuurist kontuurini; nurk ja raadius on joone küljes ja lähevad Painutusse kaasa.", "bendline", Function() StepsBendLine(), True)
-        Step_("Kahe punktiga", "Paindejoon kahe punkti vahel: kaldu paine või ainult osa servast.", "bendpoints", Function() StepsBendTwoPoints())
-        Step_("Muuda painet", "Anna joonele teine nurk, raadius või suund. Tavaline joon saab samuti paindejooneks.", "bendchange", Function() StepsBendChange())
-        Act("Volditud 3D", "Voldi joonis paindejoontest kokku ja ava 3D mudelina. Ctrl+Z toob joonise tagasi.", "foldnow", Sub() FoldDrawing())
-        Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
         FlatViewColumn()
 
         ribbon.AddTab("Loo", "2d")
@@ -224,6 +224,11 @@ Partial Friend NotInheritable Class CadWorkspace
         Guide_("Puutuja ja keskpunkt", "Abiring: element, mida ring puudutab, ja keskpunkt.", "circletc", Function() StepsCircleTangentCenter(True))
         Guide_("Puutuja, punkt, raadius", "Abiring: puutuja, punkt ja raadius.", "circletpr", Function() StepsCircleTangents(1, 1, True, True))
         Guide_("Kaks puutujat, raadius", "Abiring: kaks puutujat ja raadius.", "circlettr", Function() StepsCircleTangents(2, 0, True, True))
+        ribbon.AddGroup("Painutus")
+        Step_("Paindejoon", "Paindejoon servaga paralleelselt nagu abijoon: anna nurk (90) ja kaugus servast (30), siis klõpsa serva. Joon tuleb kontuurist kontuurini; 3D-s on detail kohe painutatud.", "bendline", Function() StepsBendLine(), True)
+        Step_("Kahe punktiga", "Paindejoon kahe punkti vahel: kaldu paine või ainult osa servast.", "bendpoints", Function() StepsBendTwoPoints())
+        Step_("Muuda painet", "Anna joonele teine nurk, raadius või suund. Tavaline joon saab samuti paindejooneks.", "bendchange", Function() StepsBendChange())
+        Act("Tee 3D", "Tee 2D joonisest 3D detail. Paindejoontega joonis volditakse kokku, ilma paindejoonteta saab tasase plaadi.", "foldnow", Sub() PickMode(False))
         ribbon.AddGroup("Kasuta, näita, kustuta")
         Step_("Joonista abijoonte järgi", "Tee kontuur abijoonte järgi lõikepunktist lõikepunktini.", "trace", Function() StepsTraceGuides(), True)
         Act("Näita abijooni", "Peida abijooned ajutiselt või too need tagasi.", "auxshow", Sub() ShowAuxLines(Not auxShown), True, isChecked:=Function() auxShown)
@@ -275,7 +280,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Algne vasak riba 2D-s: abijooned ja abiringid samas järjekorras nagu tema 2D CAD-i püstisel ribal.
     Private Shared ReadOnly SideDefaults2D As String() = {"Läbi kahe punkti|aux:line", "Paralleelne kaugusel|aux:parallel", "Horisontaalne|aux:hline", "Vertikaalne|aux:vline",
         "Puutuja ringile|aux:tangent", "Ristuv joonele|aux:perp", "Nurga all|aux:lineangle", "Nurk sirge suhtes|aux:guideangle", "Puutuja kahele ringile|aux:tangent2",
-        "Keskristsirge|aux:midperp", "-", "Kolm punkti|aux:circle3p", "Abiring|aux:circle", "Kaks punkti|aux:circle2p", "Keskpunkt ja läbimõõt|aux:circledia",
+        "Keskristsirge|aux:midperp", "-", "Paindejoon|bendline", "Tee 3D|foldnow", "-", "Kolm punkti|aux:circle3p", "Abiring|aux:circle", "Kaks punkti|aux:circle2p", "Keskpunkt ja läbimõõt|aux:circledia",
         "Kontsentriline|aux:circleconc", "Kaks puutujat ja punkt|aux:circlettp", "Puutuja ja kaks punkti|aux:circletpp", "Kolm puutujat|aux:circlettt",
         "Puutuja ja keskpunkt|aux:circletc", "-", "Joonista abijoonte järgi|trace", "Kustuta abijooned|auxdelete", "Näita abijooni|auxshow"}
 End Class

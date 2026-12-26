@@ -19,6 +19,8 @@ Friend NotInheritable Class SketchForm
 
     ''' <summary>Laotus on salvestatud (ajutine DXF): põhiaken avab selle Painutuses.</summary>
     Public Event OpenInBending(fileName As String)
+    ''' <summary>Painutusse saadetud 2D/3D detaili materjal; "" laotuse režiimis, kus materjali ei valita.</summary>
+    Friend Property SentMaterial As String = ""
 
     Private sketch As New FlatSketch
     Private built As SketchResult
@@ -151,7 +153,14 @@ Friend NotInheritable Class SketchForm
         Controls.Add(cadView)
         Controls.Add(modeBar)
         cadView.BentStepSource = AddressOf WriteBentStep
-        AddHandler cadView.OpenInBending, Sub(fileName) RaiseEvent OpenInBending(fileName)
+        AddHandler cadView.OpenInBending, Sub(fileName)
+                                              SentMaterial = cadView.StockMaterial
+                                              Try
+                                                  RaiseEvent OpenInBending(fileName)
+                                              Finally
+                                                  SentMaterial = ""
+                                              End Try
+                                          End Sub
         AddHandler cadView.OpenFlat, Sub(fileName) OpenFromBending(fileName, True)
         AddHandler cadView.WantsSolidStyle, Sub() If cadModeButton.Checked Then ShowMode() Else cadModeButton.Checked = True
         AddHandler cadView.WantsDraftStyle, Sub() If draftModeButton.Checked Then ShowMode() Else draftModeButton.Checked = True
@@ -159,6 +168,9 @@ Friend NotInheritable Class SketchForm
         AddHandler flatModeButton.CheckedChanged, Sub() If flatModeButton.Checked Then ShowMode()
         AddHandler draftModeButton.CheckedChanged, Sub() If draftModeButton.Checked Then ShowMode()
         AddHandler cadModeButton.CheckedChanged, Sub() If cadModeButton.Checked Then ShowMode()
+        ' Kasutaja enda valik (mitte faili avamine): 3D-s tehakse joonisest kohe detail, 2D-s tuleb joonis tagasi.
+        AddHandler draftModeButton.Click, Sub() cadView.ModePicked()
+        AddHandler cadModeButton.Click, Sub() cadView.ModePicked()
 
         AddHandler VisibleChanged, Sub()
                                        If Not Visible OrElse Not flatModeButton.Checked OrElse flatModeButton.Visible Then Return
@@ -198,7 +210,7 @@ Friend NotInheritable Class SketchForm
                                           previewTimer.Stop()
                                           Await ShowPreviewAsync()
                                       End Sub
-        FileDrop.Enable(Me, {".dxf", ".dwg"}, Sub(names) LoadDrawing(names(0)))
+        FileDrop.Enable(Me, {".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl"}, Sub(names) LoadDrawing(names(0)))
         sketch.SetRectangle(300, 200)
         nameBox.Text = sketch.Name
         ShowToolHint()
@@ -282,7 +294,7 @@ Friend NotInheritable Class SketchForm
     End Sub
 
     Private Sub ChooseDrawing()
-        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava lahtilaotuse joonis"), .Filter = UiMessage.DialogFilter("Joonised (*.dxf;*.dwg)|*.dxf;*.dwg")}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava lahtilaotuse joonis"), .Filter = UiMessage.DialogFilter("Joonised (DXF, DWG, GEO, IGES, SVG, PLT)|*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl")}
             If dialog.ShowDialog(FindForm()) = DialogResult.OK Then LoadDrawing(dialog.FileName)
         End Using
     End Sub
@@ -291,7 +303,9 @@ Friend NotInheritable Class SketchForm
     Friend Sub LoadDrawing(fileName As String)
         Try
             Cursor = Cursors.WaitCursor
-            Dim loaded = FlatSketch.FromFile(fileName)
+            Dim note As String = Nothing
+            Dim loaded = FlatSketch.FromFile(DxfSorter.ForeignDrawing.AsDxf(fileName, note))
+            ForeignNotice.Tell(Me, fileName, note)
             SetSketch(loaded)
             message.Text = "Joonis avatud: " & Path.GetFileName(fileName) & " – paindejooni " & loaded.Bends.Count.ToString(CultureInfo.CurrentCulture) & ", nurki " &
                 loaded.Corners.Count.ToString(CultureInfo.CurrentCulture) & ". Nurgad on muutmata: vali nurga romb ja määra leevendus."
@@ -513,11 +527,13 @@ Friend NotInheritable Class SketchForm
     ''' <summary>1.28.2: Painutuses avatud detail – laotus paindejoonte kihiga 2D joonisena (flat) või painutatud detail 3D mudelina.
     ''' Vahetab režiimi ja avab faili; kui Joonestuses on pooleli mudel, küsib CadWorkspace enne asendamist.</summary>
     Friend Sub OpenFromBending(fileName As String, flat As Boolean)
-        Dim wanted = If(flat, draftModeButton, cadModeButton)
+        Dim wanted = If(flat, draftModeButton, cadModeButton), before = {flatModeButton, draftModeButton, cadModeButton}.FirstOrDefault(Function(one) one.Checked)
         ' Märkimine käivitab ShowMode (teeb 2D/3D akna esimesel korral); kui aken ei käivitu, läheb režiim tagasi lahtilaotusele.
         If Not wanted.Checked Then wanted.Checked = True
         If Not wanted.Checked OrElse Not cadView.Visible Then Return
         cadView.OpenFile(fileName, asIs:=True)
+        ' Vastus „Ei“: tagasi sinna, kust tuldi (toru on 3D mudelis alles, 2D leht näis tühi).
+        If cadView.Declined AndAlso before IsNot Nothing Then before.Checked = True
     End Sub
 
     ''' <summary>Lahtilaotuse detail painutatud tahkisena 2D/3D režiimi jaoks; Nothing, kui kontuur või painded puuduvad.</summary>

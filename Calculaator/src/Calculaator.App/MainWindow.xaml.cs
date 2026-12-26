@@ -22,19 +22,7 @@ namespace FinestSteelCalculator.App.Wpf
 {
     public partial class MainWindow : Window
     {
-        private const int DarkTitleBarAttribute = 20; // DWMWA_USE_IMMERSIVE_DARK_MODE
-        [DllImport("dwmapi.dll", ExactSpelling = true)]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-        private void RefreshTitleBarTheme()
-        {
-            IntPtr handle = new WindowInteropHelper(this).Handle;
-            if (handle == IntPtr.Zero) return;
-            int dark = ThemeService.IsDark ? 1 : 0;
-            try { _ = DwmSetWindowAttribute(handle, DarkTitleBarAttribute, ref dark, sizeof(int)); }
-            catch (EntryPointNotFoundException) { /* Older Windows retains its default caption. */ }
-            catch (DllNotFoundException) { /* Older Windows retains its default caption. */ }
-        }
+        private void RefreshTitleBarTheme() => ThemeService.ApplyTitleBar(this);
 
         private static readonly JsonSerializerOptions _jsonOpts = new() { WriteIndented = true };
 
@@ -63,6 +51,13 @@ namespace FinestSteelCalculator.App.Wpf
             Height = Math.Min(Height, workArea.Height);
             SizeChanged += (_, _) => SidebarColumn.Width = new GridLength(ActualWidth < 1200 ? 250 : 290);   // 2.7.31: detailide nimekiri
             TxtVersionInfo.Text = $"v{AboutWindow.Version}";
+            if (ThemeService.HostTheme != null)
+            {
+                // Lehemeistri aknas: vaadet (hele/tume), kellaaega ja teisi töövahendeid näitab Lehemeister ise.
+                ThemeToggle.Visibility = Visibility.Collapsed;
+                BtnKorrastaja.Visibility = Visibility.Collapsed;
+                TxtDateTime.Visibility = Visibility.Collapsed;
+            }
             MainFrame.Navigated += (_, _) => Dispatcher.BeginInvoke(new Action(RefreshLanguage), DispatcherPriority.Loaded);
 
             _dxfImportService = ServiceLocator.Get<IDxfImportService>();
@@ -98,7 +93,8 @@ namespace FinestSteelCalculator.App.Wpf
 
             Loaded += async (_, _) =>
             {
-                await LoadSharedConfigAsync();
+                try { await LoadSharedConfigAsync(); }
+                finally { _configReady.TrySetResult(); }
                 ThemeService.Apply(SharedState.Settings.Theme);
                 RefreshTitleBarTheme();
                 ThemeToggle.IsChecked = ThemeService.IsDark;
@@ -280,9 +276,20 @@ namespace FinestSteelCalculator.App.Wpf
                 _nestPage.RestoreProjectNestingState(null);   // pakkumise read: vana nesting ei kehti (arvutatakse uuesti)
                 _calcPage.OnProjectLoaded(); // Sünkroniseerib masin + materjal combod
             }
-            if (_sharedJob != null) { EndSharedJob(); Title = CurrentBrandName; }   // pakkumise read asendasid ühise töö
+            StartUnnamedWork();
             SetActivePage(BtnNesting, "Calculaator", _nestPage);
             PopulateClientNav();
+        }
+
+        /// <summary>Töö sisu asendati pakkumisega: senise projektifaili või ühise tööga see enam seotud ei ole. Ctrl+S küsib nime, muidu
+        /// kirjutaks see pakkumise read eelmise projekti faili üle.</summary>
+        private void StartUnnamedWork()
+        {
+            EndSharedJob();
+            _localProjectPath = null;
+            Title = CurrentBrandName;
+            TxtAutoSave.Text = "";
+            MarkWorkSaved();                                    // pakkumine ise on pakkumiste ajaloos alles
         }
 
         // ─── Klient (vasak menüüriba) ────────────────────────────────────────
@@ -432,7 +439,7 @@ namespace FinestSteelCalculator.App.Wpf
                 SettingsNav.Visibility = Visibility.Collapsed;
                 ProductionNav.Visibility = Visibility.Visible;
             }
-            var navButtons = new[] { BtnKalkulatsioon, BtnNesting, BtnPakkumised };
+            var navButtons = new[] { BtnKalkulatsioon, BtnNesting, BtnPakkumised, BtnDashboard };
             foreach (var b in navButtons)
             {
                 b.Style = (Style)FindResource("NavButtonStyle");
@@ -674,21 +681,29 @@ namespace FinestSteelCalculator.App.Wpf
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            SaveProjectWithDialog();
+            SaveProject(askName: ReferenceEquals(sender, MenuSaveAs));
         }
 
-        /// <summary>Projekti salvestamine failidialoogiga (Fail → Salvesta; kiri v2: ka „Projekt on salvestamata” → Salvesta).
+        /// <summary>Projekti salvestamine (Fail → Salvesta; kiri v2: ka „Projekt on salvestamata” → Salvesta). 2.7.33: juba avatud või salvestatud
+        /// projekt läheb samasse faili; nime küsitakse uuel tööl, „Salvesta uue nimega” ja ühise töö kohaliku koopia korral.
         /// false = kasutaja loobus dialoogist või salvestamine ebaõnnestus (teade on näidatud).</summary>
-        private bool SaveProjectWithDialog()
+        private bool SaveProject(bool askName)
         {
-            var dlg = new SaveFileDialog
+            CommitFocusedField();
+            string? path = !askName && _sharedJob == null && _localProjectPath is { } known
+                && string.Equals(Path.GetExtension(known), ".fsp", StringComparison.OrdinalIgnoreCase) && File.Exists(known) ? known : null;
+            if (path == null)
             {
-                Title = "Salvesta projekt",
-                Filter = "FinestSteel projekt (*.fsp)|*.fsp",
-                DefaultExt = ".fsp",
-                FileName = $"projekt_{DateTime.Now:yyyyMMdd}"
-            };
-            if (dlg.ShowDialog() != true) return false;
+                var dlg = new SaveFileDialog
+                {
+                    Title = "Salvesta projekt",
+                    Filter = "FinestSteel projekt (*.fsp)|*.fsp",
+                    DefaultExt = ".fsp",
+                    FileName = _sharedJob == null && _localProjectPath != null ? Path.GetFileNameWithoutExtension(_localProjectPath) : $"projekt_{DateTime.Now:yyyyMMdd}"
+                };
+                if (dlg.ShowDialog() != true) return false;
+                path = dlg.FileName;
+            }
             try
             {
                 // Vigane külgpaneeli väli (nt vana projekti 5 mm vahe paksusel > 5 mm) ei tohi salvestamist vaikselt
@@ -696,18 +711,19 @@ namespace FinestSteelCalculator.App.Wpf
                 bool sheetSettingsSynced = _nestPage.SyncSheetSettingsForSave();
                 var data = CaptureProjectFile();
                 AttachBatchesForSave(data);                      // 2.7.31: kõik partiid samasse faili
-                File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(data, _jsonOpts));
-                _localProjectPath = dlg.FileName;
-                Title = $"{CurrentBrandName} — {Path.GetFileName(dlg.FileName)}";
+                WorkRecovery.WriteAtomic(path, JsonSerializer.Serialize(data, _jsonOpts));   // katkenud kirjutamine ei riku eelmist faili
+                _localProjectPath = path;
+                Title = $"{CurrentBrandName} — {Path.GetFileName(path)}";
+                MarkWorkSaved();
                 if (_sharedJob != null) Title = SharedJobTitle(_sharedJob);   // ühine töö jääb aktiivseks, kohalik fail on koopia
                 TxtAutoSave.Text = $"Salvestatud {DateTime.Now:HH:mm}";
-                AppLogger.Log("Projekt", $"Salvestatud: {dlg.FileName}");
+                AppLogger.Log("Projekt", $"Salvestatud: {path}");
                 if (!sheetSettingsSynced)
                 {
                     TxtStatus.Text = SharedState.Settings?.Language == "en"
                         ? "Nesting sheet parameters are invalid – the project was saved with the previous values."
                         : "Nestingu lehe parameetrid on vigased – projekt salvestati seniste väärtustega.";
-                    AppLogger.Log("Projekt", $"Nestingu lehe parameetrid on vigased (punasega märgitud väljad); projekt salvestati seniste väärtustega: {dlg.FileName}");
+                    AppLogger.Log("Projekt", $"Nestingu lehe parameetrid on vigased (punasega märgitud väljad); projekt salvestati seniste väärtustega: {path}");
                     MessageBox.Show("Nestingu lehe parameetrid on vigased (punasega märgitud väljad); projekt salvestati seniste väärtustega.",
                         "Hoiatus", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -737,6 +753,7 @@ namespace FinestSteelCalculator.App.Wpf
                 SelectedMaterialAnodized = SharedState.SelectedMaterialAnodized,
                 SelectedMaterialTemper = SharedState.SelectedMaterialTemper,
                 SelectedThicknessMm = SharedState.SelectedThicknessMm,
+                SelectedMaterialKey = SharedState.SelectedMaterialKey.Length > 0 ? SharedState.SelectedMaterialKey : null,
                 PrimarySheetSizeText = SharedState.PrimarySheetSizeText,
                 SecondarySheetSizeText = SharedState.SecondarySheetSizeText,
                 TertiarySheetSizeText = SharedState.TertiarySheetSizeText,
@@ -752,7 +769,7 @@ namespace FinestSteelCalculator.App.Wpf
             };
         }
 
-        private static List<ProjectRow> CaptureRows(IEnumerable<CalcRowItem> rows)
+        internal static List<ProjectRow> CaptureRows(IEnumerable<CalcRowItem> rows)
             => rows.Select(r => new ProjectRow
             {
                 Id = r.Id,
@@ -786,7 +803,7 @@ namespace FinestSteelCalculator.App.Wpf
 
         private void MenuOpen_Click(object sender, RoutedEventArgs e)
         {
-            if (!ConfirmReplaceWork("Projekti avamine")) return;   // 2.7.31: nesting ei arvuta; mitu partiid → kinnitus
+            if (!ConfirmReplaceWork(Tr("Ava projekt", "Open project"))) return;   // nesting ei arvuta; salvestamata töö → Salvesta, Jätka või Tühista
             var dlg = new OpenFileDialog
             {
                 Title = "Ava projekt",
@@ -799,6 +816,7 @@ namespace FinestSteelCalculator.App.Wpf
                 TxtAutoSave.Text = $"Avatud {DateTime.Now:HH:mm}";
                 EndSharedJob();                                  // eelmine ühine töö: lukk vabaks
                 _localProjectPath = dlg.FileName;
+                MarkWorkSaved();
                 Title = $"{CurrentBrandName} — {Path.GetFileName(dlg.FileName)}";
                 AppLogger.Log("Projekt", $"Avatud: {dlg.FileName}");
             }
@@ -820,6 +838,9 @@ namespace FinestSteelCalculator.App.Wpf
 
             // 2.7.31 (partiid): failis võib olla mitu partiid; aktiivne partii on faili enda väljad (vanas failis ainus partii).
             ResetBatchesFromProject(data);
+            // Värvid enne lõuendi joonistamist samas järjekorras nagu detailide nimekirjas (muidu on detail nimekirjas ja lehel eri värvi).
+            NestPage.ResetPartColors();
+            NestPage.AssignPartColors((data.Batches is { Count: > 0 } all ? all.SelectMany(b => (b ?? data).Rows ?? new()) : data.Rows ?? new()).Select(r => r.Name));
             SharedState.SelectedClientName = data.ClientName ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(SharedState.SelectedClientName)
                 && !SharedState.Clients.Any(c => string.Equals(c.Name, SharedState.SelectedClientName, StringComparison.OrdinalIgnoreCase)))
@@ -840,7 +861,7 @@ namespace FinestSteelCalculator.App.Wpf
         }
 
         /// <summary>Projektifaili rida → Kalkulatsiooni rida (avamine ja failist avatud partii esmakordne näitamine).</summary>
-        private static CalcRowItem RowFromProject(ProjectRow row) => new CalcRowItem
+        internal static CalcRowItem RowFromProject(ProjectRow row) => new CalcRowItem
         {
             Id = string.IsNullOrWhiteSpace(row.Id) ? Guid.NewGuid().ToString("N") : row.Id,
             SourceType = row.SourceType,
@@ -899,6 +920,7 @@ namespace FinestSteelCalculator.App.Wpf
                 + (SharedState.SelectedMaterialFilm || SharedState.SelectedMaterialAnodized
                     || (data.SelectedMaterialMark ?? "").EndsWith(" anodeeritud", StringComparison.OrdinalIgnoreCase) ? " anodeeritud" : "");
             SharedState.SelectedThicknessMm = data.SelectedThicknessMm;
+            SharedState.SelectedMaterialKey = data.SelectedMaterialKey ?? string.Empty;
             SharedState.PrimarySheetSizeText = string.IsNullOrWhiteSpace(data.PrimarySheetSizeText)
                 ? SharedState.PrimarySheetSizeText : data.PrimarySheetSizeText;
             SharedState.SecondarySheetSizeText = data.SecondarySheetSizeText ?? string.Empty;
@@ -918,7 +940,7 @@ namespace FinestSteelCalculator.App.Wpf
                 _nestPage.ReloadSheetSettings();
                 return true;
             }
-            _nestPage.RestoreProjectNestingState(null);
+            _nestPage.RestoreProjectNestingState(data.Nesting);   // 2.7.33: nestimata partii vahe, ääris, nurgad ja lehed tulevad sellest partiist, mitte eelmiselt (uuel partiil null)
             _nestPage.ReloadSheetSettings();
             return false;
         }
@@ -934,12 +956,13 @@ namespace FinestSteelCalculator.App.Wpf
             }
             // Kiri v2 (Jüri 08.11): töös on detaile (mis tahes partiis) → „Projekt on salvestamata”: Salvesta (salvestusdialoog; loobudes jääb
             // praegune töö), Jätka (uus projekt salvestamata) või Tühista. Asendab Yes/No küsimuse ja mitme partii eraldi kinnituse.
-            if (AllBatchRowCount() > 0)
+            CommitFocusedField();
+            if (HasUnsavedWork)
             {
                 switch (UnsavedProjectDialog.Ask(this, Tr("Uus projekt", "New project")))
                 {
                     case UnsavedProjectDialog.Answer.Save:
-                        if (!SaveProjectWithDialog()) return;
+                        if (!SaveProject(askName: false)) return;
                         break;
                     case UnsavedProjectDialog.Answer.Continue:
                         break;
@@ -962,6 +985,7 @@ namespace FinestSteelCalculator.App.Wpf
             _localProjectPath = null;
             Title = CurrentBrandName;
             TxtAutoSave.Text = "";
+            MarkWorkSaved();
             SetActivePage(BtnNesting, "Calculaator", _nestPage);
             PopulateClientNav();
         }

@@ -162,7 +162,7 @@ public partial class NestPage
     private static (string? Key, double? Thickness, MaterialConfig? Material) BatchMaterial()
     {
         var group = SharedState.SelectedMaterialGroup; var mark = SharedState.SelectedMaterialMark; var thickness = SharedState.SelectedThicknessMm;
-        var mat = SharedState.Materials.FirstOrDefault(m => m.GroupLabel == group && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper)
+        var mat = SharedState.ChosenFirst().FirstOrDefault(m => m.GroupLabel == group && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper)
             && thickness is double t && Math.Abs(m.ThicknessMm - t) < 0.001);
         if (mat == null)
         {

@@ -7,5 +7,6 @@
     <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
     <Compile Include="../../src/Calculaator.Infrastructure/Services/NestingService.cs" Link="NestingService.cs" />
     <Compile Include="../../src/Calculaator.Infrastructure/Services/PackingSolverNestingService.cs" Link="PackingSolverNestingService.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/WorkspacePaths.cs" Link="WorkspacePaths.cs" />
   </ItemGroup>
 </Project>

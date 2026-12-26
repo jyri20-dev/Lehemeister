@@ -57,7 +57,7 @@ Friend Class DrawingPreviewForm
             CompareWith(Nothing)
             Return
         End If
-        Using dialog As New OpenFileDialog With {.Filter = UiMessage.DialogFilter("Joonised (*.dxf;*.dwg)|*.dxf;*.dwg"), .Title = UiMessage.DialogTitle("Vali joonis, millega võrrelda"), .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath)}
+        Using dialog As New OpenFileDialog With {.Filter = UiMessage.DialogFilter("Joonised (DXF, DWG, GEO, IGES, SVG, PLT)|*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl"), .Title = UiMessage.DialogTitle("Vali joonis, millega võrrelda"), .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath)}
             If dialog.ShowDialog(Me) = DialogResult.OK Then CompareWith(dialog.FileName)
         End Using
     End Sub

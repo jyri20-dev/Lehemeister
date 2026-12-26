@@ -56,7 +56,7 @@ public sealed class SectionLoadErrorPage : Page
         var card = new Border
         {
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(0),
             Padding = new Thickness(18),
             Child = new StackPanel
             {

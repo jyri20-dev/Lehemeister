@@ -23,7 +23,7 @@
                     <StackPanel>
                         <TextBlock x:Name="PurposeTitle" Text="Mida programm teeb" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
                         <TextBlock x:Name="PurposeText" TextWrapping="Wrap" LineHeight="23" FontSize="13"/>
-                        <Border Margin="0,20,0,16" Padding="14" CornerRadius="4"
+                        <Border Margin="0,20,0,16" Padding="14" CornerRadius="0"
                                 Background="{DynamicResource Theme.Named.Panel2Brush}"
                                 BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1">
                             <StackPanel>

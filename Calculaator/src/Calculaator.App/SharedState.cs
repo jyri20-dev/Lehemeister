@@ -139,6 +139,28 @@ public static class SharedState
     public static bool SelectedMaterialAnodized { get; set; }
     public static string SelectedMaterialTemper { get; set; } = string.Empty;
     public static double? SelectedThicknessMm { get; set; }
+    /// <summary>Impordi- või partii aknas valitud täpne laokirje (materjali võti); tühi = valiti ainult mark ja paksus. Sama kuvanimega kirjete
+    /// seast võetakse see (<see cref="ChosenFirst"/>).</summary>
+    public static string SelectedMaterialKey { get; set; } = string.Empty;
+
+    /// <summary>Materjalide tabeli kirje valikuks: rühm, kuvanimi, seisund, kile, anodeeritud ja täpne võti koos. Ainult margi panemine
+    /// („S355 J2”) jättis loendis („S355”) valiku tühjaks ja hinnad vana materjali järgi. Paksuse paneb kutsuja.</summary>
+    public static void ChooseMaterial(MaterialConfig material)
+    {
+        SelectedMaterialGroup = material.GroupLabel ?? string.Empty;
+        SelectedMaterialMark = FinestSteelCalculator.Core.Services.MaterialSelection.DisplayGrade(material);
+        SelectedMaterialTemper = FinestSteelCalculator.Core.Services.MaterialSelection.Temper(material.Mark);
+        SelectedMaterialFilm = FinestSteelCalculator.Core.Services.MaterialSelection.HasFilm(material);
+        SelectedMaterialAnodized = FinestSteelCalculator.Core.Services.MaterialSelection.IsAnodized(material);
+        SelectedMaterialKey = material.Key;
+    }
+
+    /// <summary>Kirjed järjekorras, milles valitud täpne laokirje on esimene (<see cref="FinestSteelCalculator.Core.Services.MaterialSelection.Ranked"/>).</summary>
+    public static IEnumerable<MaterialConfig> ChosenFirst(string? key = null)
+    {
+        key ??= SelectedMaterialKey;
+        return FinestSteelCalculator.Core.Services.MaterialSelection.Ranked(Materials, string.IsNullOrEmpty(key) ? null : Materials.FirstOrDefault(m => m.Key == key));
+    }
     public static string PrimarySheetSizeText { get; set; } = "3000x1500";
     public static string SecondarySheetSizeText { get; set; } = string.Empty;
     public static string TertiarySheetSizeText { get; set; } = string.Empty;

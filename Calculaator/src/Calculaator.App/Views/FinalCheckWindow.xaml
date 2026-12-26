@@ -12,8 +12,8 @@
          seega peab tabel mahtuma akna vähimasse laiusesse (Ui.Smoke kontrollib). -->
     <Window.Resources>
         <Style x:Key="Head" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,14,0,8"/>
         </Style>
@@ -34,7 +34,7 @@
         </Style>
     </Window.Resources>
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="8" Margin="14">
+            BorderThickness="1" CornerRadius="0" Margin="14">
         <DockPanel Margin="18">
             <StackPanel DockPanel.Dock="Top">
                 <TextBlock x:Name="TxtTitle" Text="✔ Kontrolli kalkulatsiooni enne jätkamist" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -46,7 +46,7 @@
 
             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                 <Border x:Name="OverridePanel" Visibility="Collapsed" Background="{DynamicResource Theme.Background.FEF2F2}" BorderBrush="{DynamicResource Theme.BorderBrush.FECACA}"
-                        BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,10">
+                        BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="Blokeeriva impordivea ülekirjutamine: kirjuta põhjus (läheb logisse). Detaili kuju, lõikepikkus või ühik ei ole usaldusväärne."
                                    Foreground="{DynamicResource Theme.Foreground.B91C1C}" FontWeight="SemiBold" TextWrapping="Wrap"/>

@@ -18,7 +18,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -67,7 +67,7 @@
                 </WrapPanel>
                 <!-- Reaarvu märgis: peidus, kuni teksti pole (enne laadimist paistis tühi roheline raam) -->
                 <Border x:Name="LineCountBadge" Grid.Column="1" Background="{DynamicResource Theme.Background.F0FDF4}" BorderBrush="{DynamicResource Theme.BorderBrush.BBF7D0}" BorderThickness="1"
-                        CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                        CornerRadius="0" Padding="10,5" VerticalAlignment="Center">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Style.Triggers>

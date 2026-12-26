@@ -50,6 +50,9 @@ public static class PartsListTests
               && PartsListLogic.MaterialKey("Must teras", "S355", "", 8) != PartsListLogic.MaterialKey("Must teras", "S355", "", 10)
               && PartsListLogic.MaterialKey("Must teras", "S355", "", null).EndsWith("|?"),
             "materjali võti: rühm, mark, seisund, paksus (tõstutundetu, paksus 3 kohta)");
+        check(PartsListLogic.MaterialKey("Must teras", "S355", "", 8, "S355 JR 8") != PartsListLogic.MaterialKey("Must teras", "S355", "", 8, "S355 J2 8")
+              && PartsListLogic.MaterialKey("Must teras", "S355", "", 8, " s355 jr 8") == PartsListLogic.MaterialKey("Must teras", "S355", "", 8, "S355 JR 8"),
+            "materjali võti: sama kuvanimega S355 JR ja S355 J2 on eri materjal");
 
         // ── Ctrl+Shift valik ──
         string s355_8 = PartsListLogic.MaterialKey("Must teras", "S355", "", 8), hardox8 = PartsListLogic.MaterialKey("Must teras", "HARDOX450", "", 8),

@@ -150,7 +150,7 @@ public partial class NestPage
         }
         // Osaline nest (nesti kogused erinevad partii kalkulatsioonist): küsitakse nagu ühe partiiga töös.
         var partial = jobs.Where(j => j.IsPartial).ToList();
-        if (partial.Count > 0 && !(partial.Count == 1 && batches.First(b => b.Label == partial[0].BatchLabel).IsActive && FinalCheckGate.ConfirmedForCurrentInput))
+        if (partial.Count > 0 && !(partial.Count == 1 && batches.First(b => b.Label == partial[0].BatchLabel).IsActive && FinalCheckGate.ConfirmedInWindow))
         {
             var answer = MessageBox.Show(string.Join("\n\n", partial.Select(j => $"{j.BatchLabel}: {j.PartialMessage}"))
                     + L("\n\nKas ekspordid ikkagi nesti kogustega?", "\n\nExport with the nested quantities anyway?"),
@@ -162,6 +162,7 @@ public partial class NestPage
                 return;
             }
         }
+        if (!MonitorDataAccepted(jobs)) return;
         var dlg = new SaveFileDialog { Filter = "Excel fail (*.xlsx)|*.xlsx|Kõik failid (*.*)|*.*", FileName = DefaultNestingFileName("xlsx") };
         // 27.10: selle arvuti ekspordi kaust → küsimata (NestPage.Export.cs MonitorAutoFileName).
         var target = MonitorExportSaver.Choose(dlg, MonitorAutoFileName());

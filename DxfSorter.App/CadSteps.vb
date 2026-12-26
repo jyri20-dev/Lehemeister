@@ -141,6 +141,20 @@ Friend NotInheritable Class CadStep
     Public Property Live As Func(Of CadWorkspace.StepAction, DxfSorter.Bending.SheetPart)
     ''' <summary>Millise seina (number tulemuses) osad on eelvaates kollased; -1: mitte ükski.</summary>
     Public Property LiveWall As Func(Of DxfSorter.Bending.SheetPart, Integer)
+    ''' <summary>1.43.0: eelvaade toruna; LiveMark ütleb, mis osad on kollased.</summary>
+    Public Property LiveTube As Func(Of CadWorkspace.StepAction, DxfSorter.Bending.TubeItem)
+    Public Property LiveMark As Func(Of DxfSorter.Bending.TubePatch, Boolean)
+    ''' <summary>1.43.0: ava serva lähedal või sees võidab ava, muidu see, mis hiire all on.</summary>
+    Public Property OrHole As Boolean
+    ''' <summary>1.43.0: hiirega antud koht põrandal sihitakse (toru suund 15° kaupa); trükitud kaugus käib samas suunas.</summary>
+    Public Property Straighten As Func(Of DPoint, DPoint)
+
+    Public ReadOnly Property ShowsResult As Boolean
+        Get
+            Return Live IsNot Nothing OrElse LiveTube IsNot Nothing
+        End Get
+    End Property
+
     ''' <summary>Mõõtjoone otsad ruumis.</summary>
     Public Property Ruler As Func(Of CadWorkspace.StepAction, CADability.GeoPoint())
     ''' <summary>Mudeli objekt, mille asemel eelvaadet näidatakse.</summary>
@@ -363,7 +377,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 Slid = read.Values(0)
                 imagined = Pointer
             ElseIf ask.WantsPlace IsNot Nothing Then
-                If ask.Live Is Nothing OrElse Not Under.Found OrElse Not typed.Contains(","c) Then Return
+                If Not ask.ShowsResult OrElse Not Under.Found OrElse Not typed.Contains(","c) Then Return
                 Dim read = DraftInput.Parse(typed, True)
                 If read.Kind <> DraftInputKind.Absolute Then Return
                 Pointer = owner.WallPlace(Under, New DPoint(read.Values(0), read.Values(1)))
@@ -499,7 +513,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ''' <summary>Mis lõuendil praegu käsu juures näha on. Tühi: muutub iga hiireliigutusega (eelvaade või raam).</summary>
         Public Function Look() As String
             If Current Is Nothing Then Return "-"
-            If Current.InSpace AndAlso Current.Live Is Nothing AndAlso Current.Reading Is Nothing Then Return "3D" & If(Under.Found, Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Under.Piece).ToString(Globalization.CultureInfo.InvariantCulture), "-")
+            If Current.InSpace AndAlso Not Current.ShowsResult AndAlso Current.Reading Is Nothing Then Return "3D" & If(Under.Found, Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Under.Piece).ToString(Globalization.CultureInfo.InvariantCulture), "-")
             If Current.InSpace OrElse FrameStart.HasValue OrElse Current.Preview IsNot Nothing OrElse Current.CornerPreview IsNot Nothing OrElse Current.Reading IsNot Nothing OrElse
                 Current.Shape IsNot Nothing OrElse Current.Fading IsNot Nothing Then Return ""
             Dim text = New System.Text.StringBuilder("+")
@@ -723,7 +737,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 Give(StepAnswer.Value)
                 Return True
             End If
-            Dim pointWanted = PointRead(ask, text) OrElse ask.SnapsOnItem OrElse (ask.InSpace AndAlso ask.Slider Is Nothing AndAlso Not (ask.WantsPlace IsNot Nothing AndAlso ask.Live Is Nothing))
+            Dim pointWanted = PointRead(ask, text) OrElse ask.SnapsOnItem OrElse (ask.InSpace AndAlso ask.Slider Is Nothing AndAlso Not (ask.WantsPlace IsNot Nothing AndAlso Not ask.ShowsResult))
             Dim read = DraftInput.Parse(text, pointWanted AndAlso Not ask.WantsSeveral OrElse (pointWanted AndAlso text.Contains(","c)))
             Select Case read.Kind
                 Case DraftInputKind.Number

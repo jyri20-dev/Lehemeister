@@ -35,13 +35,13 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="PSection" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
         <Style x:Key="PInput" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -86,7 +86,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -95,7 +95,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Margin" Value="0,4,0,6"/>
         </Style>
@@ -115,14 +115,14 @@
         <StackPanel MaxWidth="900" MinWidth="640" HorizontalAlignment="Center" Margin="16,14,16,30">
 
             <Border Style="{StaticResource PCard}"><StackPanel>
-                <TextBlock Text="ARVUTI RESSURSID" Style="{StaticResource PSection}"/>
+                <TextBlock Text="Arvuti ressursid" Style="{StaticResource PSection}"/>
                 <Button Content="Kasuta arvuti ressursse" Click="UseResources_Click" Style="{StaticResource PBtn}" HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="Mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet."/>
             </StackPanel></Border>
             <!-- ── Arvuti (ainult lugemiseks) ───────────────────────────────────────────── -->
             <Border x:Name="SystemCard" Style="{StaticResource PCard}">
                 <StackPanel>
                     <DockPanel LastChildFill="False">
-                        <TextBlock Text="ARVUTI" Style="{StaticResource PSection}" VerticalAlignment="Center" Margin="0"/>
+                        <TextBlock Text="Arvuti" Style="{StaticResource PSection}" VerticalAlignment="Center" Margin="0"/>
                         <Button x:Name="BtnRefreshSystemInfo" DockPanel.Dock="Right" Style="{StaticResource PBtn}" Margin="0" Content="Värskenda"
                                 ToolTip="Loeb arvuti andmed uuesti (vaba mälu muutub töö käigus)." Click="BtnRefreshSystemInfo_Click"/>
                     </DockPanel>
@@ -157,7 +157,7 @@
             <!-- ── Nesting-mootori mälu ─────────────────────────────────────────────────── -->
             <Border x:Name="MemoryCard" Style="{StaticResource PCard}">
                 <StackPanel>
-                    <TextBlock Text="NESTING-MOOTORI MÄLU" Style="{StaticResource PSection}"/>
+                    <TextBlock Text="Nesting-mootori mälu" Style="{StaticResource PSection}"/>
                     <TextBlock Text="Kui mootor jõuab piirini, peatatakse nesting selge teatega – arvuti mälu ei kasutata lõpuni ära." Style="{StaticResource PHint}"/>
                     <DockPanel Style="{StaticResource PRow}">
                         <RadioButton x:Name="RbMemAuto" GroupName="PerfMemoryMode" Style="{StaticResource PRadio}"
@@ -187,7 +187,7 @@
             <!-- ── Protsessor ───────────────────────────────────────────────────────────── -->
             <Border x:Name="CpuCard" Style="{StaticResource PCard}">
                 <StackPanel>
-                    <TextBlock Text="PROTSESSOR" Style="{StaticResource PSection}"/>
+                    <TextBlock Text="Protsessor" Style="{StaticResource PSection}"/>
                     <TextBlock Text="Nesting-mootor kasutab mitut tuuma korraga. Vähem tuumi ja madalam prioriteet = nesting on aeglasem, aga arvuti jääb töö ajal kasutatavaks." Style="{StaticResource PHint}"/>
                     <DockPanel Style="{StaticResource PRow}">
                         <RadioButton x:Name="RbCpuAuto" GroupName="PerfCpuMode" Style="{StaticResource PRadio}" MinWidth="215"
@@ -220,7 +220,7 @@
             <!-- ── Graafika ─────────────────────────────────────────────────────────────── -->
             <Border x:Name="GraphicsCard" Style="{StaticResource PCard}">
                 <StackPanel>
-                    <TextBlock Text="GRAAFIKA" Style="{StaticResource PSection}"/>
+                    <TextBlock Text="Graafika" Style="{StaticResource PSection}"/>
                     <Border Style="{StaticResource PInfo}" Margin="0,0,0,8">
                         <TextBlock x:Name="LblGpuHonestNote" Style="{StaticResource PInfoText}"
                                    Text="Graafikakaarti kasutatakse ainult akna joonistamiseks. Nestingu ja lõikeaja arvutus käib protsessoril – graafikakaart seda ei kiirenda."/>
@@ -242,7 +242,7 @@
             <!-- ── Joonistamine ja logi ─────────────────────────────────────────────────── -->
             <Border x:Name="RedrawCard" Style="{StaticResource PCard}">
                 <StackPanel>
-                    <TextBlock Text="JOONISTAMINE JA LOGI" Style="{StaticResource PSection}"/>
+                    <TextBlock Text="Joonistamine ja logi" Style="{StaticResource PSection}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

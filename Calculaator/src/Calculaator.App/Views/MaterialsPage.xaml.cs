@@ -40,11 +40,59 @@ public partial class MaterialsPage : Page
         CbThickness.SelectedIndex = 0;
 
         ApplyFilter();
+        ShowDensityNotice();
+    }
+
+    // ─── Tihedus, mis margiga ei sobi (2.7.33) ───────────────────────────────
+
+    private bool _onlyDoubtful;
+
+    private void ShowDensityNotice()
+    {
+        var doubtful = _all.Where(MaterialDensity.IsDoubtful).ToList();
+        DensityNotice.Visibility = doubtful.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (doubtful.Count == 0) { _onlyDoubtful = false; return; }
+        string L(string et, string en) => DialogKit.L(et, en);
+        TxtDensityNotice.Text = L($"{doubtful.Count} vase ja messingu kirjel ei sobi tihedus margiga (tabelis näiteks {doubtful[0].Density:0.00}; vask {MaterialDensity.Copper:0.00}, messing {MaterialDensity.Brass:0.00} g/cm³). Kaal ja kilohinnast arvutatud hind tulevad selle võrra valed.",
+            $"The density of {doubtful.Count} copper and brass entries does not fit the grade (for example {doubtful[0].Density:0.00} in the table; copper {MaterialDensity.Copper:0.00}, brass {MaterialDensity.Brass:0.00} g/cm³). The weight and the price per kg are wrong by the same share.");
+        BtnShowDensity.Content = _onlyDoubtful ? L("Näita kõiki", "Show all") : L("Näita ridu", "Show entries");
+        BtnFixDensity.Content = L("Paranda tihedus…", "Fix the density…");
+    }
+
+    private void BtnShowDensity_Click(object s, RoutedEventArgs e)
+    {
+        _onlyDoubtful = !_onlyDoubtful;
+        ApplyFilter();
+        ShowDensityNotice();
+    }
+
+    private async void BtnFixDensity_Click(object s, RoutedEventArgs e)
+    {
+        var doubtful = _all.Where(MaterialDensity.IsDoubtful).ToList();
+        if (doubtful.Count == 0) return;
+        string L(string et, string en) => DialogKit.L(et, en);
+        var lines = doubtful.GroupBy(m => m.Mark).Select(g => $"{g.Key}: {g.First().Density:0.00} → {MaterialDensity.Expected(g.Key):0.00} ({g.Count()})").ToList();
+        if (MessageBox.Show(L("Kas kirjutan materjalitabelisse need tihedused?\n\n", "Write these densities to the material table?\n\n") + string.Join("\n", lines.Take(14)) + (lines.Count > 14 ? $"\n… +{lines.Count - 14}" : "")
+                + L("\n\nVanast tabelist jääb varukoopia samasse kausta. Avatud töö hinnad arvutatakse uue kaaluga.", "\n\nA backup of the old table stays in the same folder. Prices of the open job are recalculated with the new weight."),
+                L("Paranda tihedus", "Fix the density"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            string backup = await _repo.SaveMaterialDensitiesAsync(doubtful.ToDictionary(m => m.Key, m => MaterialDensity.Expected(m.Mark)!.Value));
+            AppLogger.Log("Materjalid", $"Tihedus parandatud: {doubtful.Count} kirjet; varukoopia {backup}");
+            SharedState.Materials = (await _repo.LoadMaterialsAsync()).ToList();
+            (Application.Current?.MainWindow as MainWindow)?.RecalcForNewMaterials();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, L("Viga", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void ApplyFilter()
     {
         var query = _all.AsEnumerable();
+        if (_onlyDoubtful) query = query.Where(MaterialDensity.IsDoubtful);
 
         string search = TxtSearch.Text.Trim().ToLowerInvariant();
         if (!string.IsNullOrEmpty(search))

@@ -128,7 +128,7 @@ Namespace StepImport
         Public Property IsConstantSection As Boolean = True
         ' Mitu valtsitud osa (suur raadius) on jagatud sammudeks; 0 = ei ole.
         Public Property RolledBends As Integer
-        ''' <summary>1.41.0: True, kui suunad on mudeliga võrreldes vahetatud (enamus paindeid oli "alla"): profiili pealmine pool on mudeli alumine.</summary>
+        ''' <summary>1.41.0: True, kui suunad on mudeliga võrreldes vahetatud (STEP: enamus paindeid oli "alla"; joonis: põhipind on joonise alumine pool): profiili pealmine pool on mudeli alumine.</summary>
         Public Property IsTurned As Boolean
         Public ReadOnly Property Warnings As New List(Of String)
     End Class
@@ -280,8 +280,10 @@ Namespace StepImport
                 current = nextNode
             Next
             If profile.Flanges.Count <> nodes.Count + extraFlanges Then reason = "Äärte rida on katkenud." : Return Nothing
-            ' Suund on suhteline: enamus paindeid loetakse "üles".
-            If ups * 2 < model.Bends.Count Then
+            ' STEP-is on suund suhteline: enamus paindeid loetakse "üles". Joonisest tehtud mudelil on suunad kirjas (1.43.0): tabel on siis
+            ' sama pidi kui joonis – enne näitas see enamuse järgi pööratult vastupidiseid suundi kui joonis ja selle painete tabel.
+            Dim drawn = Bending.SheetSkins.DrawingSide(model)
+            If If(drawn = 0, ups * 2 < model.Bends.Count, drawn < 0) Then
                 profile.IsTurned = True
                 For i = 0 To profile.Flanges.Count - 2
                     profile.Flanges(i).Up = Not profile.Flanges(i).Up

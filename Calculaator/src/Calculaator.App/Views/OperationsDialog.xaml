@@ -43,7 +43,7 @@
 
             <!-- Vasak: kataloog -->
             <Border Grid.Column="0" Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
-                    BorderThickness="1" CornerRadius="4">
+                    BorderThickness="1" CornerRadius="0">
                 <DockPanel Margin="0">
                     <Border DockPanel.Dock="Top" Background="{DynamicResource Theme.Named.Panel2Brush}"
                             BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="0,0,0,1" Padding="10,8">
@@ -71,7 +71,7 @@
 
             <!-- Parem: lisatud tood -->
             <Border Grid.Column="2" Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
-                    BorderThickness="1" CornerRadius="4">
+                    BorderThickness="1" CornerRadius="0">
                 <DockPanel>
                     <!-- Header + Lisa nupp -->
                     <Border DockPanel.Dock="Top" Background="{DynamicResource Theme.Named.Panel2Brush}"

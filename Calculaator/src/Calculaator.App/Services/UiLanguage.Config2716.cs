@@ -10,7 +10,7 @@ public static partial class UiLanguage
     private static readonly Dictionary<string, string> English2716Config = new(StringComparer.Ordinal)
     {
         // Seaded → Server ja failid → KONFIGURATSIOONIFAILID
-        ["SEADETE PAKETT JA VARUKOOPIAD"] = "SETTINGS PACKAGE AND BACKUPS",
+        ["Seadete pakett ja varukoopiad"] = "Settings package and backups",
         ["Kogu seadistus (masinad, seaded, inimfaktor, kalibreering, tehnoloogiad …) ühe zip-failina teise arvutisse või uude paigaldusse. Import näitab enne eelvaadet, kontrollib failid ja teeb kogu ConfigData kaustast varukoopia. Paroole ega serveri võtit paketis ei ole."] =
             "The whole configuration (machines, settings, human factor, calibration, technologies …) as one zip file for another computer or a new installation. The import shows a preview first, validates the files and backs up the whole ConfigData folder. Passwords and the server key are never in the package.",
         ["Materjalid ja hinnad"] = "Materials and prices",
@@ -47,8 +47,8 @@ public static partial class UiLanguage
         ["Seadete import – eelvaade"] = "Settings import – preview",
         ["Vali failid, mida importida. Enne asendust tehakse kogu ConfigData kaustast varukoopia; vea korral taastatakse kõik failid. Vigast faili ei saa valida."] =
             "Select the files to import. The whole ConfigData folder is backed up before the replacement; on an error every file is restored. An invalid file cannot be selected.",
-        ["FAILID"] = "FILES", ["Muutuvad"] = "Changed", ["Vali kõik failid, mis on uued või muutuvad"] = "Select every new or changed file",
-        ["Mitte ühtegi"] = "None", ["MUUDATUSED"] = "CHANGES", ["Impordi"] = "Import",
+        ["Failid"] = "Files", ["Muutuvad"] = "Changed", ["Vali kõik failid, mis on uued või muutuvad"] = "Select every new or changed file",
+        ["Mitte ühtegi"] = "None", ["Muudatused"] = "Changes", ["Impordi"] = "Import",
         ["Paketti ei saa importida:"] = "The package cannot be imported:",
         ["Seaded on vanemast versioonist: pärast importi lisab konfiguratsiooni uuendus uued võtmed (sinu väärtusi üle ei kirjutata); 2.7.15 või vanema paketi puhul pakub ta ka masinate lõikeaja profiili valikut."] =
             "The settings are from an older version: after the import the configuration upgrade adds the new keys (your values are never overwritten); for a package from 2.7.15 or older it also offers the cutting time profile per machine.",
@@ -79,7 +79,7 @@ public static partial class UiLanguage
         ["Jäta praegu vahele"] = "Skip for now",
         ["Midagi ei muudeta; küsitakse järgmisel käivitusel uuesti."] = "Nothing is changed; you are asked again at the next start.",
         ["Rakenda"] = "Apply",
-        ["LÕIKEAJA PROFIIL MASINA KAUPA"] = "CUTTING TIME PROFILE PER MACHINE",
+        ["Lõikeaja profiil masina kaupa"] = "Cutting time profile per machine",
         ["2.7.16 = masina enda programmeerimissüsteemi aeg (BySoft, TruTops Boost, TruTops V09). 2.7.15 = TruTops Calculate ühilduv: ajad täpselt nagu 2.7.15-s. Valikut saab hiljem muuta Seadetes."] =
             "2.7.16 = the time of the machine's own programming system (BySoft, TruTops Boost, TruTops V09). 2.7.15 = TruTops Calculate compatible: times exactly as in 2.7.15. The choice can be changed later in Settings.",
         ["Masina programmeerimissüsteemi aeg (2.7.16)"] = "Machine programming system time (2.7.16)",
@@ -89,7 +89,7 @@ public static partial class UiLanguage
         ["Sea üldiseks allikaks Automaatne (masina järjekord)"] = "Set the general source to Automatic (machine order)",
         ["Muudetakse ainult „Rakenda” vajutusel."] = "Changed only when you press Apply.",
         // Mõjutabel: mõõdetud suhted (laine 1 I8, lõppülevaatus 30.09.2026) – sama tabel MUUDATUSTE_LOGI 2.7.16 p 2.
-        ["MÕJU MONITORI AEGADELE (MÕÕDETUD)"] = "EFFECT ON MONITOR TIMES (MEASURED)",
+        ["Mõju Monitori aegadele (mõõdetud)"] = "Effect on Monitor times (measured)",
         ["Uus / 2.7.15 aeg"] = "New / 2.7.15 time",
         ["0,56 (−44 %)"] = "0.56 (−44 %)", ["0,94 (−6 %)"] = "0.94 (−6 %)", ["0,79 (−21 %)"] = "0.79 (−21 %)", ["1,04 (+4 %)"] = "1.04 (+4 %)",
         ["0,82 (−18 %)"] = "0.82 (−18 %)", ["1,01 (+1 %)"] = "1.01 (+1 %)", ["1,00"] = "1.00",
@@ -107,7 +107,7 @@ public static partial class UiLanguage
         ["Profiil 2.7.15"] = "Profile 2.7.15", ["ajad täpselt nagu 2.7.15-s"] = "times exactly as in 2.7.15",
         ["Monitor arvutab hinna aegadest, seega muutub Monitori hind samas suhtes. Arvud on mõõdetud Jüri valimil ja LST/BySofti korpusel (30.09.2026); täpsemalt LOE_MIND ja MUUDATUSTE_LOGI."] =
             "Monitor derives the price from the times, so the Monitor price changes in the same ratio. The figures were measured on Jüri's sample and the LST/BySoft corpus (30.09.2026); details in LOE_MIND and MUUDATUSTE_LOGI.",
-        ["MUUDATUSED FAILI JA MASINA KAUPA"] = "CHANGES BY FILE AND MACHINE",
+        ["Muudatused faili ja masina kaupa"] = "Changes by file and machine",
         ["Tundmatu masin (tarnitud failis pole): vaikimisi jääb praegune profiil; 2.7.16 valik kasutab üldreeglit (Bystronic → kalibreering ja PAR, muidu boost)."] =
             "Unknown machine (not in the shipped file): its current profile stays selected by default; the 2.7.16 choice uses the general rule (Bystronic → calibration and PAR, otherwise boost).",
         ["Masinaid ei leitud (machines.json puudub või on vigane)."] = "No machines found (machines.json is missing or invalid).",

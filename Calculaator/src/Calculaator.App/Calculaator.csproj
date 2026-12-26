@@ -4,7 +4,7 @@
     <AssemblyName>Calculaator</AssemblyName>
     <Product>Calculaator</Product>
     <ApplicationIcon>Assets\Calculaator.ico</ApplicationIcon>
-    <Version>2.7.32</Version>
+    <Version>2.7.33</Version>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

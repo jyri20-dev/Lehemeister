@@ -136,6 +136,38 @@ Check(Has(layers, "LAYER_HIDDEN") && Has(layers, "IGNORED_ENTITIES") && !layers.
 var bend0 = results["bend_on_layer0"];
 Check(bend0.Part.Outlines.Count == 1 && Has(bend0, "OPEN_CONTOUR") && Has(bend0, "BRANCHED_CONTOUR") && !bend0.IsBlocked,
     "bend line on layer 0: outline kept, line reported as open geometry inside");
+// 2.7.33: a dashed line is a bend line or a hidden edge whatever its layer is called; it must not reach the cut length, the pierces and so Monitor.
+{
+    string dashDir = Path.Combine(dir, "dashed-tests"); Directory.CreateDirectory(dashDir);
+    Polyline2D Plate(double w, double h) => new(new[] { new Polyline2DVertex(0, 0), new Polyline2DVertex(w, 0), new Polyline2DVertex(w, h), new Polyline2DVertex(0, h) }, true);
+    async Task<DxfParseResult> Read(string name, params EntityObject[] items)
+    {
+        var doc = new DxfDocument(); doc.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters;
+        foreach (var item in items) doc.Entities.Add(item);
+        string path = Path.Combine(dashDir, name + ".dxf"); doc.Save(path); return await svc.ParseAsync(path);
+    }
+    var yellow = new netDxf.Tables.Layer("YELLOW") { Linetype = netDxf.Tables.Linetype.Dashed };
+    var byEntity = await Read("entity", Plate(200, 100), new Circle(new Vector2(30, 30), 5), new Line(new Vector2(100, 0), new Vector2(100, 100)) { Layer = new netDxf.Tables.Layer("YELLOW"), Linetype = netDxf.Tables.Linetype.Dashed });
+    Check(Near(byEntity.Part.PerimeterMm, 600 + Math.PI * 10, 0.002) && byEntity.Part.PierceCount == 2 && Has(byEntity, "DASHED_EXCLUDED") && !Has(byEntity, "OPEN_CONTOUR") && !Has(byEntity, "BRANCHED_CONTOUR") && !byEntity.NeedsAttention,
+        "dashed bend line: not in the cut length or pierces, reported");
+    var byLayer = await Read("layer", Plate(200, 100), new Line(new Vector2(60, 1), new Vector2(60, 99)) { Layer = yellow }, new Line(new Vector2(140, 1), new Vector2(140, 99)) { Layer = yellow });
+    Check(Near(byLayer.Part.PerimeterMm, 600, 1e-6) && byLayer.Part.PierceCount == 1 && byLayer.Diagnostics.Any(d => d.Code == "DASHED_EXCLUDED" && d.Message.Contains("2 joont, kokku 196 mm")),
+        "dashed layer: the lines follow the linetype of the layer");
+    var solid = await Read("solid", Plate(200, 100), new Line(new Vector2(60, 10), new Vector2(60, 90)) { Layer = new netDxf.Tables.Layer("YELLOW") });
+    Check(Near(solid.Part.PerimeterMm, 680, 1e-6) && solid.Part.PierceCount == 2 && Has(solid, "OPEN_CONTOUR"), "a continuous line on the same layer stays a cut");
+    var outline = Plate(200, 100); outline.Linetype = netDxf.Tables.Linetype.Dashed;
+    var dashedOutline = await Read("outline", outline, new Circle(new Vector2(30, 30), 5));
+    Check(Near(dashedOutline.Part.PerimeterMm, 600 + Math.PI * 10, 0.002) && dashedOutline.Part.Outlines.Count == 2 && !Has(dashedOutline, "DASHED_EXCLUDED"), "a dashed outline is still the outline of the part");
+    var dashedHole = await Read("hole", Plate(200, 100), new Circle(new Vector2(100, 50), 10) { Linetype = netDxf.Tables.Linetype.Dashed });
+    Check(Near(dashedHole.Part.PerimeterMm, 600, 1e-6) && dashedHole.Part.PierceCount == 1 && dashedHole.Diagnostics.Any(d => d.Code == "DASHED_CONTOUR" && d.Severity == ImportSeverity.Warning && d.Message.Contains("1 tk, kokku 62.8 mm"))
+          && !Has(byEntity, "DASHED_CONTOUR") && !Has(byLayer, "DASHED_CONTOUR"), "a closed dashed contour is left out of the cut with a warning, a bend line without one");
+    string old = Path.Combine(dashDir, "r12.dxf");
+    string Seg(double x1, double y1, double x2, double y2, string layer) => FormattableString.Invariant($"0\nLINE\n8\n{layer}\n10\n{x1}\n20\n{y1}\n11\n{x2}\n21\n{y2}\n");
+    File.WriteAllText(old, "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n0\nLAYER\n2\nYELLOW\n70\n0\n62\n2\n6\nHIDDEN\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+        + Seg(0, 0, 200, 0, "WHITE") + Seg(200, 0, 200, 100, "WHITE") + Seg(200, 100, 0, 100, "WHITE") + Seg(0, 100, 0, 0, "WHITE") + Seg(50, 0, 50, 100, "YELLOW") + "0\nENDSEC\n0\nEOF\n");
+    var r12 = await svc.ParseAsync(old);
+    Check(Near(r12.Part.PerimeterMm, 600, 1e-6) && r12.Part.PierceCount == 1 && Has(r12, "DASHED_EXCLUDED"), "R12 file cleaned by Lehemeister (WHITE cut, YELLOW hidden): bend line is not cut");
+}
 Check(Has(results["duplicate_overlap"], "DUPLICATES_REMOVED") && !results["duplicate_overlap"].NeedsAttention, "duplicate and overlapping lines merged");
 Check(Has(results["gaps_small"], "GAPS_CLOSED"), "0.05 mm gaps closed and reported");
 Check(Has(results["overshoot_corners"], "STUBS_REMOVED") && !results["overshoot_corners"].NeedsAttention, "0.1 mm corner overshoots trimmed, not an open outline");

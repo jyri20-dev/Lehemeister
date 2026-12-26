@@ -189,6 +189,8 @@ public sealed class FinalCheckRow
     public bool BoxMaterialMissing { get; set; }
     /// <summary>Materjali hind puudub (PricePerKg ja PricePerM2 0) → H15.</summary>
     public bool PriceMissing { get; set; }
+    /// <summary>Tihedus, mis materjali margiga ei sobi (nt vasel 7,85): tabeli väärtus ja margi järgi õige (<see cref="Services.MaterialDensity"/>); null = korras → H25.</summary>
+    public (double Used, double Expected)? DensityDoubt { get; set; }
 
     /// <summary>Detaili mõõdud (ümbritsev ristkülik) mm; H16.</summary>
     public double WidthMm { get; set; }

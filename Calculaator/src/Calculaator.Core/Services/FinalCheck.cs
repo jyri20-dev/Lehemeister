@@ -10,7 +10,7 @@ namespace FinestSteelCalculator.Core.Services;
 /// Lõppkontrolli reeglid (2.7.16, D7, spetsifikatsiooni ptk 5.3) ja sõrmejälg (ptk 5.4). Puhas funktsioon: sisend on DTO
 /// (<see cref="FinalCheckInput"/>), väljund on leidude nimekiri; WPF-i, failisüsteemi ega SharedState-i pole.
 /// <list type="bullet">
-/// <item>Koodid: "REQ" (kohustuslik materjal/paksus, viga kõigil päästikutel) ja "H1"…"H24".</item>
+/// <item>Koodid: "REQ" (kohustuslik materjal/paksus, viga kõigil päästikutel) ja "H1"…"H25".</item>
 /// <item>Üks kirje reegli kohta (H6 ja H16 võivad anda ühe vea- ja ühe hoiatuskirje); <c>RowIds</c> = mõjutatud read;
 ///   teade nimetab ridade arvu ja kuni 3 nime.</item>
 /// <item>Järjestus: Error → Warning → Info, sama taseme sees koodi järgi (REQ, H1, H2 … H24).</item>
@@ -179,6 +179,13 @@ public static class FinalCheck
         // H15: materjali hind puudub.
         AddRows(issues, "H15", FinalCheckLevel.Warning, rows.Where(r => r.PriceMissing).ToList(),
             "Materjali hind puudub (0 €/kg ja 0 €/m²)", "Material price is missing (0 €/kg and 0 €/m²)");
+
+        // H25: vase või messingu real on terase tihedus – kaal ja kilohinnast arvutatud hind tulevad valed (2.7.33).
+        AddRows(issues, "H25", FinalCheckLevel.Warning, rows.Where(r => r.DensityDoubt != null).ToList(),
+            "Materjali tihedus tabelis ei sobi margiga, kaal ja kilohinnast arvutatud hind tulevad valed (paranda: Seaded → Materjalid)",
+            "The density in the material table does not fit the grade, so the weight and the price per kg are wrong (fix it in Settings → Materials)",
+            r => ($"tabelis {NumEt(r.DensityDoubt!.Value.Used, "0.00")}, peaks olema {NumEt(r.DensityDoubt.Value.Expected, "0.00")} g/cm³",
+                  $"table {Num(r.DensityDoubt.Value.Used, "0.00")}, should be {Num(r.DensityDoubt.Value.Expected, "0.00")} g/cm³"));
 
         // H16: detail ei mahu lauale ega suurimale teadaolevale lehele (viga) või mahub ainult osale alustest (hoiatus, K13).
         SheetFit(input, rows, issues);

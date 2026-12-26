@@ -92,6 +92,8 @@ namespace FinestSteelCalculator.App.Wpf
             if (TxtWsSets != null && !TxtWsSets.IsKeyboardFocusWithin) TxtWsSets.Text = _calcPage.KitCount.ToString();
         }
 
+        internal void RecalcForNewMaterials() => _calcPage.RecalcForNewMaterials();
+
         private void UpdatePartsSummary()
         {
             if (TxtPartsSummary == null) return;
@@ -106,6 +108,7 @@ namespace FinestSteelCalculator.App.Wpf
         private void UpdatePartNodesPlaced()
         {
             foreach (var node in PartNodes.Where(n => n.IsActiveBatch)) node.Placed = _nestPage.PlacedCountFor(node.Row);
+            UpdatePartsSummary();   // koguse muutmine lõpeb uue paigutusega: ka „… tk” päises
         }
 
         private void LstParts_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnPartsSelectionChanged(e);   // MainWindow.PartsList.cs
@@ -566,7 +569,7 @@ namespace FinestSteelCalculator.App.Wpf
         }
 
         private void DropZone_DragLeave(object sender, DragEventArgs e)
-            => DropZone.SetResourceReference(Border.BorderBrushProperty, "Theme.BorderBrush.88B8E8");
+            => DropZone.SetResourceReference(Border.BorderBrushProperty, "Theme.Named.MutedBrush");
 
         private async void DropZone_Drop(object sender, DragEventArgs e)
         {
@@ -889,11 +892,7 @@ namespace FinestSteelCalculator.App.Wpf
             var m = choice.Material;
             SharedState.SelectedMachineId = choice.Plan.MachineId;
             SharedState.SelectedCutGas = choice.Gas;
-            SharedState.SelectedMaterialGroup = m.GroupLabel ?? string.Empty;
-            SharedState.SelectedMaterialMark = MaterialSelection.DisplayGrade(m);
-            SharedState.SelectedMaterialTemper = MaterialSelection.Temper(m.Mark);
-            SharedState.SelectedMaterialFilm = MaterialSelection.HasFilm(m);
-            SharedState.SelectedMaterialAnodized = MaterialSelection.IsAnodized(m);
+            SharedState.ChooseMaterial(m);
             SharedState.SelectedThicknessMm = !keepThicknessUnset && m.ThicknessMm > 0 ? m.ThicknessMm : null;
             SharedState.SelectedWorkPlanName = choice.Plan.Name;
             _calcPage.ApplyImportSelection();
@@ -905,7 +904,7 @@ namespace FinestSteelCalculator.App.Wpf
         private static MaterialConfig? CurrentBatchMaterial()
         {
             var t = SharedState.SelectedThicknessMm;
-            var byChoice = SharedState.Materials.FirstOrDefault(m => m.GroupLabel == SharedState.SelectedMaterialGroup
+            var byChoice = SharedState.ChosenFirst().FirstOrDefault(m => m.GroupLabel == SharedState.SelectedMaterialGroup
                 && MaterialSelection.MatchesDisplay(m, SharedState.SelectedMaterialMark, SharedState.SelectedMaterialTemper)
                 && t is double th && Math.Abs(m.ThicknessMm - th) < 0.001);
             if (byChoice != null) return byChoice;

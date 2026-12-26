@@ -142,6 +142,7 @@ namespace FinestSteelCalculator.App.Wpf
                 _localProjectPath = null;
                 if (readOnly) _sharedLockTimer?.Stop(); else StartLockTimer();
                 Title = SharedJobTitle(_sharedJob);
+                MarkWorkSaved();
                 TxtAutoSave.Text = Tr($"Serverist {DateTime.Now:HH:mm}", $"From server {DateTime.Now:HH:mm}");
                 TxtStatus.Text = (readOnly ? Tr("Ühine töö avatud ainult vaatamiseks: ", "Shared job opened read-only: ") : Tr("Ühine töö avatud: ", "Shared job opened: "))
                                  + item.Name + (SharedState.HasMultipleBatches ? Tr($" Partiisid: {SharedState.Batches.Count}.", $" Batches: {SharedState.Batches.Count}.") : "");
@@ -250,6 +251,7 @@ namespace FinestSteelCalculator.App.Wpf
             }
             var client = SharedClient();
             if (client == null) return;
+            CommitFocusedField();
 
             bool sheetSettingsSynced;
             ProjectFile data;
@@ -361,6 +363,7 @@ namespace FinestSteelCalculator.App.Wpf
                 if (!_sharedJob.ReadOnly) StartLockTimer();
             }
             Title = SharedJobTitle(_sharedJob);
+            MarkWorkSaved();
             TxtAutoSave.Text = Tr($"Serveris {DateTime.Now:HH:mm}", $"On server {DateTime.Now:HH:mm}");
             TxtStatus.Text = Tr($"Salvestatud serverisse: {name} (versioon {revision}).", $"Saved to server: {name} (version {revision}).");
             AppLogger.Log("Ühised tööd", $"Salvestatud „{name}” ({id}, versioon {revision})");

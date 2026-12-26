@@ -8,7 +8,7 @@
     <!-- 2.7.16 seadete paketi / vana paigalduse impordi eelvaade: failid linnukese ja olekuga (uus / muutub / sama),
          muutuste puu (ConfigDiff), vigane fail ei ole valitav. Konstruktor ei loe faile (Ui.Smoke loob akna peegeldusega). -->
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="8" Margin="14">
+            BorderThickness="1" CornerRadius="0" Margin="14">
         <DockPanel Margin="18">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                 <TextBlock Text="Seadete import – eelvaade" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -40,22 +40,22 @@
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="FAILID" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Text="Failid" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button x:Name="BtnSelectChanged" Content="Muutuvad" Style="{StaticResource ToolButtonStyle}" Height="26" Padding="10,0" Click="BtnSelectChanged_Click"
                                     ToolTip="Vali kõik failid, mis on uued või muutuvad"/>
                             <Button x:Name="BtnSelectNone" Content="Mitte ühtegi" Style="{StaticResource ToolButtonStyle}" Height="26" Padding="10,0" Click="BtnSelectNone_Click"/>
                         </StackPanel>
                     </Grid>
-                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5">
+                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="FileList" Margin="8"/>
                         </ScrollViewer>
                     </Border>
                 </DockPanel>
                 <DockPanel Grid.Column="2">
-                    <TextBlock DockPanel.Dock="Top" Text="MUUDATUSED" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="11.5" FontWeight="Bold" Margin="0,4,0,10"/>
-                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5">
+                    <TextBlock DockPanel.Dock="Top" Text="Muudatused" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="14" FontWeight="Bold" Margin="0,4,0,10"/>
+                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0">
                         <TreeView x:Name="DiffTree" BorderThickness="0" Background="{DynamicResource Theme.Background.FFFFFF}"
                                   ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                     </Border>

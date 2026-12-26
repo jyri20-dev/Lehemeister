@@ -41,6 +41,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Trükitud X,Y seina nurgast.</summary>
     Friend Function WallPlace(hit As SceneHit, given As DPoint) As DPoint
+        ' Torul on koht juba toru enda mõõtudes: X algusest, Y nihe või suund.
         If Not IsWallFace(hit) Then Return given
         Dim room = RoomOf(hit)
         Return room.Corner + given.X * room.U + given.Y * room.N
@@ -128,6 +129,11 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Ava kõik küljed või muu osa ise (esiletõstmisel värvitakse ava tervikuna).</summary>
     Private Function Siblings(piece As ScenePiece) As IEnumerable(Of ScenePiece)
+        If piece.Tube IsNot Nothing AndAlso piece.Tube.Face = TubeFace.Outside Then
+            ' Ümartoru külg on üks pind, kuigi pilt on mitmes tükis.
+            Dim whole = Tubes().Select(Function(one) (one.Body, SceneOf(one.Item).Pieces)).FirstOrDefault(Function(one) one.Pieces.Contains(piece))
+            If whole.Body IsNot Nothing AndAlso whole.Body.Tube.Part.Shape = TubeShape.Round Then Return whole.Pieces.Where(Function(one) one.Tube.Face = TubeFace.Outside)
+        End If
         If piece.Patch Is Nothing OrElse Not piece.Patch.Rim OrElse piece.Patch.LoopIndex = 0 Then Return {piece}
         For Each item In SceneItems()
             Dim pieces = SceneOf(item)?.Pieces

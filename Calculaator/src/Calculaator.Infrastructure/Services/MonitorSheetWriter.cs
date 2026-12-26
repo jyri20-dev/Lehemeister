@@ -200,6 +200,27 @@ public static class MonitorSheetWriter
         return job;
     }
 
+    /// <summary>2.7.33: vead, millega Monitor arvestaks valesti (aeg, kaal või kogus 0, materjal või masina kood puudu). Kutsuja küsib nende
+    /// kohta ENNE faili kirjutamist; varem ütles seda alles hoiatus pärast, kui fail oli juba Monitori ekspordikaustas. Tühi loend = korras.</summary>
+    public static IReadOnlyList<string> DataErrors(IEnumerable<MonitorPartLine> parts, IReadOnlyList<MaterialConfig> materials, string machineCode)
+    {
+        var list = parts.ToList();
+        var matMap = new Dictionary<string, MaterialConfig>();
+        foreach (var m in materials) matMap.TryAdd(m.Key, m);
+        var errors = new List<string>();
+        void Add(string what, List<MonitorPartLine> hits)
+        {
+            if (hits.Count > 0)
+                errors.Add($"{what}: {string.Join(", ", hits.Take(3).Select(p => p.Name))}{(hits.Count > 3 ? $" … kokku {hits.Count}" : string.Empty)}");
+        }
+        if (list.Count > 0 && string.IsNullOrWhiteSpace(machineCode)) errors.Add("masina kood puudub");
+        Add("lõikeaeg on 0", list.Where(p => !(p.CutTimeMin > 0)).ToList());
+        Add("kaal on 0", list.Where(p => !(p.WeightKg > 0)).ToList());
+        Add("kogus on 0 (faili läheks 1)", list.Where(p => p.Quantity <= 0).ToList());
+        Add("materjali ei ole materjalide tabelis", list.Where(p => FindMaterial(matMap, p.MaterialKey) == null).ToList());
+        return errors;
+    }
+
     // ─── Inimfaktor (Seaded: human_factor_in_monitor) ────────────────────────
 
     /// <summary>Lisab ekspordi aegadesse inimfaktori (masina käsitsemisajad, <see cref="HumanFactor"/>) – kutsutakse AINULT siis,

@@ -18,7 +18,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -36,6 +36,7 @@
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -64,7 +65,7 @@
                             Foreground="{DynamicResource Theme.Foreground.B91C1C}" BorderBrush="{DynamicResource Theme.BorderBrush.FCA5A5}" Click="BtnDeleteSelected_Click"
                             ToolTip="Kustuta valitud read materials.json-ist — kasulik dubleerivate/vananenud markide koristamiseks."/>
                 </WrapPanel>
-                <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1" CornerRadius="5" Padding="12,6" VerticalAlignment="Center">
+                <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1" CornerRadius="0" Padding="12,6" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource Theme.Foreground.1D4ED8}" FontSize="11.5">
                         <Run Text="ConfigData/"/>
                         <Run Text="materials.json" FontFamily="Courier New" FontWeight="SemiBold"/>
@@ -79,22 +80,22 @@
                 <TextBlock Text="Otsi:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <TextBox x:Name="TxtSearch" Width="200" Height="32" FontSize="12.5"
                          Padding="8,4" VerticalContentAlignment="Center"
-                         Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
+                         Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}" BorderThickness="1"
                          TextChanged="TxtSearch_TextChanged" Margin="0,0,16,0"/>
 
                 <TextBlock Text="Rühm:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="CbGroup" Width="170" Height="32" FontSize="12.5"
-                          Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"
+                          Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"
                           SelectionChanged="CbGroup_SelectionChanged" Margin="0,0,16,0"/>
 
                 <TextBlock Text="Paksus:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="CbThickness" Width="100" Height="32" FontSize="12.5"
-                          Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"
+                          Background="{DynamicResource Theme.Named.Panel2Brush}" BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"
                           SelectionChanged="CbThickness_SelectionChanged" Margin="0,0,16,0"/>
 
                 <!-- Stats badge: peidus, kuni teksti pole (enne laadimist paistis tühi roheline raam) -->
                 <Border x:Name="ShowingBadge" Background="{DynamicResource Theme.Background.F0FDF4}" BorderBrush="{DynamicResource Theme.BorderBrush.BBF7D0}" BorderThickness="1"
-                        CornerRadius="4" Padding="10,4" VerticalAlignment="Center">
+                        CornerRadius="0" Padding="10,4" VerticalAlignment="Center">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Style.Triggers>
@@ -110,7 +111,18 @@
         </Border>
 
         <!-- Table -->
-        <DataGrid Grid.Row="2" x:Name="MaterialsGrid"
+        <!-- 2.7.33: vase ja messingu real terase tihedus (MaterialDensity); nähtav ainult siis, kui selliseid ridu on -->
+        <Border x:Name="DensityNotice" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource Theme.Named.AttentionBgBrush}" Padding="18,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnShowDensity" Style="{StaticResource FBtn}" Content="Näita ridu" Click="BtnShowDensity_Click"/>
+                    <Button x:Name="BtnFixDensity" Style="{StaticResource FBtn}" Content="Paranda tihedus…" Click="BtnFixDensity_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtDensityNotice" Foreground="{DynamicResource Theme.Named.AttentionBrush}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            </DockPanel>
+        </Border>
+
+        <DataGrid Grid.Row="3" x:Name="MaterialsGrid"
                   AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                   SelectionMode="Extended" SelectionUnit="FullRow"
                   SelectionChanged="MaterialsGrid_SelectionChanged"

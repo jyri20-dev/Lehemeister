@@ -5,15 +5,15 @@
  <Page.Resources>
   <Style x:Key="SummaryCard" TargetType="Border" BasedOn="{StaticResource CardStyle}">
    <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,12,12"/>
-   <Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="CornerRadius" Value="0"/>
   </Style>
  </Page.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
  <StackPanel Margin="24,24">
-  <Border Style="{StaticResource SummaryCard}" BorderBrush="{DynamicResource Theme.Named.AccentBrush}" BorderThickness="0,3,0,0">
+  <Border Style="{StaticResource SummaryCard}" BorderThickness="1">
    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel Margin="0,0,16,0">
-     <TextBlock Text="TÖÖÜLEVAADE" Foreground="{DynamicResource Theme.Named.AccentBrush}" FontSize="11" FontWeight="SemiBold"/>
+     <TextBlock Text="Tööülevaade" Foreground="{DynamicResource Theme.Named.MutedBrush}" FontSize="11" FontWeight="SemiBold"/>
      <TextBlock x:Name="BrandTitle" Text="Calculaator" FontSize="28" FontWeight="SemiBold" Margin="0,8,0,6"/>
      <TextBlock Text="Detailidest valmis pakkumiseni" FontSize="15" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
      <TextBlock Text="Impordi joonised, arvuta tootmiskulu ja planeeri materjali kasutus." TextWrapping="Wrap" Foreground="{DynamicResource Theme.Named.MutedBrush}" Margin="0,8,0,0"/>
@@ -24,16 +24,16 @@
   <UniformGrid Columns="4">
 <Border Style="{StaticResource SummaryCard}"><StackPanel>
  <TextBlock Text="Detailiridu" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
- <TextBlock x:Name="TxtLiveRows" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ <TextBlock x:Name="TxtLiveRows" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.TextBrush}"/>
  </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
  <TextBlock Text="Paigutatud lehti" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
- <TextBlock x:Name="TxtLiveSheets" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.SuccessBrush}"/>
+ <TextBlock x:Name="TxtLiveSheets" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.TextBrush}"/>
  </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
  <TextBlock Text="Materjale" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
- <TextBlock x:Name="TxtLiveMats" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ <TextBlock x:Name="TxtLiveMats" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.TextBrush}"/>
  </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
  <TextBlock Text="Masinaid" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
- <TextBlock x:Name="TxtLiveMach" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ <TextBlock x:Name="TxtLiveMach" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.TextBrush}"/>
  </StackPanel></Border></UniformGrid>
  <TextBlock Text="Jätka tööd" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,14"/>
  <UniformGrid Columns="3"><Border Style="{StaticResource SummaryCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

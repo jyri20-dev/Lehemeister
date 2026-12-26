@@ -13,7 +13,7 @@
 
         <!-- Local badge style for status chips -->
         <Style x:Key="BadgeStyle" TargetType="Border">
-            <Setter Property="CornerRadius"    Value="4"/>
+            <Setter Property="CornerRadius"    Value="0"/>
             <Setter Property="Padding"         Value="7,2"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
@@ -33,7 +33,7 @@
         <!-- ── Otsik ja tööriistariba ──────────────────────────── -->
         <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}"
                 BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1"
-                CornerRadius="5" Padding="16,10">
+                CornerRadius="0" Padding="16,10">
             <WrapPanel>
                 <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <TextBlock Text="Tehnoloogia tabelid"
@@ -70,7 +70,7 @@
         <!-- ── Info banner ──────────────────────────────────────── -->
         <Border Grid.Row="2" Background="{DynamicResource Theme.Background.EBF4FF}"
                 BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1"
-                CornerRadius="5" Padding="14,10">
+                CornerRadius="0" Padding="14,10">
             <StackPanel>
                 <TextBlock Text="Reegel määrab sobiva masina, materjali ja paksuse lõikekiiruse. Kõrgem prioriteet võidab; tühi valik kehtib kõigile." TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <DockPanel>
@@ -83,7 +83,7 @@
         <!-- ── Tabel ─────────────────────────────────────────────── -->
         <Border Grid.Row="4" Background="{DynamicResource Theme.Background.FFFFFF}"
                 BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1"
-                CornerRadius="5">
+                CornerRadius="0">
             <DataGrid x:Name="TechGrid"
                       AutoGenerateColumns="False"
                       SelectionChanged="TechGrid_SelectionChanged"
@@ -157,7 +157,7 @@
         <!-- ── Detail editor paneel ─────────────────────────────── -->
         <Border Grid.Row="6" Background="{DynamicResource Theme.Background.FFFFFF}"
                 BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1"
-                CornerRadius="5" Padding="16">
+                CornerRadius="0" Padding="16">
             <StackPanel>
                 <TextBlock Text="Valitud reegli muutmine"
                            Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="13"

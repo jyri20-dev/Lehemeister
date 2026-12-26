@@ -25,7 +25,7 @@ Public Class LaserPrepPanel
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .RowHeadersVisible = False,
         .SelectionMode = DataGridViewSelectionMode.FullRowSelect, .MultiSelect = True, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly preview As New PreviewCanvas With {.Dock = DockStyle.Fill}
-    Private ReadOnly summary As New Label With {.Text = "Lisa joonised (DWG/DXF, ka 10–50 korraga) või lohista need siia.", .AutoSize = True, .Font = New Font("Segoe UI", 12, FontStyle.Bold)}
+    Private ReadOnly summary As New Label With {.Text = "Lisa joonised (DXF, DWG, GEO, IGES, SVG, PLT, ka 10–50 korraga) või lohista need siia.", .AutoSize = True, .Font = New Font("Segoe UI", 12, FontStyle.Bold)}
     Private ReadOnly runProgress As New ProgressBar With {.Dock = DockStyle.Fill, .Visible = False}
     Private busy As Boolean
     ' 1.13.32: viimase jooksu sihtkaust. 'Kinnita valitud' tõstab failid sinna, mitte kausta, mis on praegu tekstiväljal
@@ -113,7 +113,7 @@ Public Class LaserPrepPanel
         layout.Controls.Add(actions, 0, 5)
         Controls.Add(layout)
         AddHandler addFilesButton.Click, Sub()
-                                             Using dialog As New OpenFileDialog With {.Multiselect = True, .Filter = UiMessage.DialogFilter("Joonised (*.dwg;*.dxf)|*.dwg;*.dxf"), .Title = UiMessage.DialogTitle("Vali joonised laserile")}
+                                             Using dialog As New OpenFileDialog With {.Multiselect = True, .Filter = UiMessage.DialogFilter("Joonised (DXF, DWG, GEO, IGES, SVG, PLT)|*.dwg;*.dxf;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl"), .Title = UiMessage.DialogTitle("Vali joonised laserile")}
                                                  If dialog.ShowDialog(Me) = DialogResult.OK Then AddInputs(dialog.FileNames)
                                              End Using
                                          End Sub
@@ -135,7 +135,7 @@ Public Class LaserPrepPanel
                                                  End Using
                                              End Sub
         ' Lohistamine kogu vahelehele (ka tabelile), failid ja kaustad.
-        FileDrop.Enable(Me, {".dxf", ".dwg"}, Sub(dropped) AddInputs(dropped.SelectMany(Function(item) If(Directory.Exists(item), DrawingsIn(item), {item}))), folders:=True)
+        FileDrop.Enable(Me, {".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl"}, Sub(dropped) AddInputs(dropped.SelectMany(Function(item) If(Directory.Exists(item), DrawingsIn(item), {item}))), folders:=True)
         AddHandler grid.SelectionChanged, Sub() ShowSelection()
         AddHandler runButton.Click, Async Sub()
                                         Try
@@ -168,19 +168,35 @@ Public Class LaserPrepPanel
     End Property
 
     Private Shared Function DrawingsIn(folder As String) As IEnumerable(Of String)
-        Return Directory.EnumerateFiles(folder).Where(Function(item) item.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse item.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase))
+        Return Directory.EnumerateFiles(folder).Where(Function(item) item.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse item.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.ForeignDrawing.Needs(item))
     End Function
 
     Private Sub AddInputs(paths As IEnumerable(Of String))
         If busy Then Return
-        For Each item In paths
+        Dim troubles As New List(Of String)
+        For Each given In paths
+            Dim item = given
+            ' 1.42.0: GEO ja IGES teisendatakse kohe DXF-iks; tulemuste kaust tuleb algfaili järgi.
+            If DxfSorter.ForeignDrawing.Needs(given) Then
+                Try
+                    Dim note As String = Nothing
+                    item = DxfSorter.ForeignDrawing.AsDxf(given, note)
+                    Diagnostics.EventInfo("Laserile: joonis teisendatud", If(note, ""), given)
+                    If ForeignNotice.IsWarning(note) Then troubles.Add(Path.GetFileName(given) & ": " & note)
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidDataException OrElse TypeOf ex Is UnauthorizedAccessException
+                    troubles.Add(Path.GetFileName(given) & ": " & ex.Message)
+                    Diagnostics.Record("Laserile: joonise teisendamine", ex, given)
+                    Continue For
+                End Try
+            End If
             If Not (item.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse item.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)) Then Continue For
             If Not inputs.Contains(item, StringComparer.OrdinalIgnoreCase) Then inputs.Add(item)
         Next
+        If troubles.Count > 0 Then UiMessage.Show(Me, String.Join(Environment.NewLine & Environment.NewLine, troubles.Take(8)) & If(troubles.Count > 8, Environment.NewLine & "…", ""), "Laserile", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         results.Clear()
         ' Uus kaust iga partii jaoks: vanu faile üle ei kirjutata ega segata.
         If inputs.Count > 0 AndAlso (destination.Text = "" OrElse Directory.Exists(destination.Text) AndAlso Directory.EnumerateFileSystemEntries(destination.Text).Any()) Then
-            Dim folder = Path.GetDirectoryName(Path.GetFullPath(inputs(0)))
+            Dim folder = Path.GetDirectoryName(Path.GetFullPath(DxfSorter.ForeignDrawing.OriginalOf(inputs(0))))
             If Not String.IsNullOrEmpty(folder) Then destination.Text = Path.Combine(folder, "Laserile " & DateTime.Now.ToString("yyyy-MM-dd HHmm", Globalization.CultureInfo.InvariantCulture))
         End If
         RefreshGrid()
@@ -280,13 +296,14 @@ Public Class LaserPrepPanel
         grid.Rows.Clear()
         If results.Count = 0 Then
             For Each item In inputs
-                grid.Rows.Add(Path.GetFileName(item), "", "ootel", "", "", "", "", "", "", "")
+                grid.Rows.Add(Path.GetFileName(DxfSorter.ForeignDrawing.OriginalOf(item)), "", "ootel", "", "", "", "", "", "", "")
             Next
             summary.ForeColor = ForeColor
-            summary.Text = If(inputs.Count = 0, "Lisa joonised (DWG/DXF, ka 10–50 korraga) või lohista need siia.", inputs.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " joonist valmis kontrolliks.")
+            summary.Text = If(inputs.Count = 0, "Lisa joonised (DXF, DWG, GEO, IGES, SVG, PLT, ka 10–50 korraga) või lohista need siia.", inputs.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " joonist valmis kontrolliks.")
         Else
             For Each entry In results
-                Dim fileName = Path.GetFileName(entry.SourcePath)
+                ' Kasutaja näeb oma faili nime, mitte ajutist DXF-i.
+                Dim fileName = Path.GetFileName(DxfSorter.ForeignDrawing.OriginalOf(entry.SourcePath))
                 If entry.Parts.Count = 0 Then
                     Dim index = grid.Rows.Add(fileName, "", If(entry.DuplicateOf <> "", "sama fail", StatusText(entry.Status)), "", "", "", "", "", "", String.Join(" ", entry.Notes))
                     grid.Rows(index).Tag = entry

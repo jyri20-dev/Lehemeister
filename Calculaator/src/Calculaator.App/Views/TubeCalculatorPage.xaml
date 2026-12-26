@@ -19,7 +19,7 @@
             <Setter Property="Background"      Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource Theme.BorderBrush.E2E8F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="8"/>
+            <Setter Property="CornerRadius"    Value="0"/>
             <Setter Property="Padding"         Value="16"/>
         </Style>
     </Page.Resources>
@@ -48,7 +48,7 @@
             <!-- Toruprofiil -->
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="PROFIIL" Style="{StaticResource LblStyle}"
+                    <TextBlock Text="Profiil" Style="{StaticResource LblStyle}"
                                FontWeight="SemiBold" Margin="0,0,0,10"/>
 
                     <TextBlock Text="Toru tüüp" Style="{StaticResource LblStyle}"/>
@@ -93,7 +93,7 @@
             <!-- Arvutatud parameetrid -->
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="ARVUTATUD" Style="{StaticResource LblStyle}"
+                    <TextBlock Text="Arvutatud" Style="{StaticResource LblStyle}"
                                FontWeight="SemiBold" Margin="0,0,0,10"/>
 
                     <Grid>
@@ -113,7 +113,7 @@
                                    VerticalAlignment="Center"/>
                         <TextBlock Grid.Row="0" Grid.Column="1"
                                    x:Name="TxtUnwrapWidth"
-                                   Text="—" Foreground="{DynamicResource Theme.Foreground.0078D4}" FontWeight="SemiBold"
+                                   Text="—" Foreground="{DynamicResource Theme.Named.TextBrush}" FontWeight="SemiBold"
                                    FontSize="13" VerticalAlignment="Center"/>
 
                         <TextBlock Grid.Row="1" Grid.Column="0"
@@ -218,7 +218,7 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                        <TextBlock Text="TORUDE ARV" Style="{StaticResource LblStyle}"
+                        <TextBlock Text="Torude arv" Style="{StaticResource LblStyle}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock x:Name="TxtResultTubeCount"
                                    Text="—" Foreground="{DynamicResource Theme.Foreground.1E293B}"
@@ -227,10 +227,10 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                        <TextBlock Text="KASUTEGUR" Style="{StaticResource LblStyle}"
+                        <TextBlock Text="Kasutegur" Style="{StaticResource LblStyle}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock x:Name="TxtResultUtil"
-                                   Text="—" Foreground="{DynamicResource Theme.Foreground.16A34A}"
+                                   Text="—" Foreground="{DynamicResource Theme.Named.TextBrush}"
                                    FontSize="28" FontWeight="Bold"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
@@ -239,16 +239,16 @@
                         <TextBlock Text="JÄÄK (mm)" Style="{StaticResource LblStyle}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock x:Name="TxtResultScrap"
-                                   Text="—" Foreground="{DynamicResource Theme.Foreground.D97706}"
+                                   Text="—" Foreground="{DynamicResource Theme.Named.TextBrush}"
                                    FontSize="28" FontWeight="Bold"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" HorizontalAlignment="Center">
-                        <TextBlock Text="LÕIGETE ARV" Style="{StaticResource LblStyle}"
+                        <TextBlock Text="Lõigete arv" Style="{StaticResource LblStyle}"
                                    HorizontalAlignment="Center"/>
                         <TextBlock x:Name="TxtResultCutCount"
-                                   Text="—" Foreground="{DynamicResource Theme.Foreground.0078D4}"
+                                   Text="—" Foreground="{DynamicResource Theme.Named.TextBrush}"
                                    FontSize="28" FontWeight="Bold"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>

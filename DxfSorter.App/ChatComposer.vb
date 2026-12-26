@@ -38,7 +38,7 @@ Friend NotInheritable Class ChatComposer
     Friend Const FileLimit As Integer = NasShare.DrawingFileLimit
     ' 1.18.0 (kasutaja 23.12.2026: "saaks saata igast asju, teksti faile, zip kausta"): manuseks sobib iga fail peale programmide ja
     ' skriptide (ChatBoard.IsBlockedFile); lohistatud kaust pakitakse ZIP-iks. Loend on ainult failivaliku filtri jaoks.
-    Friend Shared ReadOnly DrawingPatterns As String() = DrawingAttachmentForm.Extensions.Concat({".step", ".stp", ".igs", ".iges", ".bpx"}).ToArray()
+    Friend Shared ReadOnly DrawingPatterns As String() = DrawingAttachmentForm.Extensions.Concat({".step", ".stp", ".bpx"}).ToArray()
 
     Private ReadOnly replyBar As New ChatReplyBar()
     Private ReadOnly addedBar As New ChatReplyBar("Eemalda lisatud osalejad")

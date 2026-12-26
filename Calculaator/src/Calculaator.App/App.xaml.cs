@@ -77,14 +77,17 @@ public partial class App : Application
 
     // ElementHost and the Calculator window share the Lehemeister UI thread and message loop.
     // The WPF window remains the owner of the Calculator dialogs and pages.
-    public static MainWindow? OpenEmbedded(Action returnToHost)
+    // darkTheme: Lehemeistri enda vaade (hele/tume) – Calculaator kasutab sama (ThemeService.HostTheme).
+    public static MainWindow? OpenEmbedded(Action returnToHost, bool darkTheme = false)
     {
+        ThemeService.HostTheme = darkTheme ? "dark" : "light";
         var app = Application.Current as App;
         if (app == null)
         {
             app = new App { IsEmbedded = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.InitializeComponent();
         }
+        if (ThemeService.IsDark != darkTheme) ThemeService.Apply(null);   // ka enne peaakent avanev litsentsiaken on õiget värvi
         app._returnToHost = returnToHost;
         app._activationOpen = true;
         try
@@ -134,6 +137,7 @@ public partial class App : Application
         if (Application.Current is not App { IsEmbedded: true, _embeddedReady: true } app) return;
         app._closingEmbedded = true;
         app._licenseTimer?.Stop();
+        (app.MainWindow as MainWindow)?.EndWorkRecovery();   // Windowsi sulgemisel ja taaskäivitusel ei küsita: töö jääb taastefaili
         app.MainWindow?.Close();
         SessionJournal.End("Lehemeister closed");
         UsageTelemetry.Stop();
@@ -235,13 +239,18 @@ public partial class App : Application
                     if (ConfigLifecyclePromptDue())
                         main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
                             new Action(async () => await main.ShowPendingConfigUpgradeAsync()));
+                    // 2.7.33: pooleli töö kord minutis taastefaili; eelmisest seansist maha jäänud töö pakutakse taastada.
+                    if (IsApplicationProcess || IsEmbedded) main.StartWorkRecovery();
                     // 2.7.17 (U2): eelmine seanss lõppes ootamatult → üks mitteblokeeriv teade (kontroll võib veel taustal käia).
                     WatchStartupNotice(main);
                     // Jüri 28.10: ühekordne kasutusandmete küsimus (mitteblokeeriv riba), kui server on seadistatud ja vastust pole.
                     Views.UsageConsentStrip.Schedule(main);
                 }
                 if (sender is Window window && window is not global::FinestSteelCalculator.App.Wpf.MainWindow)
+                {
+                    ThemeService.ApplyTitleBar(window);
                     UiLanguage.Apply(window, SharedState.Settings?.Language);
+                }
             }));
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -439,7 +448,7 @@ public partial class App : Application
         content.Children.Add(close);
         var strip = new Border
         {
-            Child = content, Padding = new Thickness(14, 9, 8, 9), Margin = new Thickness(0, 0, 18, 40), CornerRadius = new CornerRadius(6),
+            Child = content, Padding = new Thickness(14, 9, 8, 9), Margin = new Thickness(0, 0, 18, 40), CornerRadius = new CornerRadius(0),
             BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             SnapsToDevicePixels = true
         };

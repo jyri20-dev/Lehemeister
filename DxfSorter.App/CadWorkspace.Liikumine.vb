@@ -129,7 +129,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Next
         Dim room = Math.Max(5, 0.12 * Math.Max(seen.Width, seen.Height))
         seen.Inflate(room, room)
-        view.ZoomToRect(seen)
+        view.ZoomToRect(AbovePill(seen))
         view.ForceInvalidateAll()
     End Sub
 
@@ -194,10 +194,10 @@ Partial Friend NotInheritable Class CadWorkspace
                         RefreshMarks()
                     End If
                     If hit.Found Then ShowSpot(hit)
-                    Return hit.Found AndAlso hit.Sheet IsNot Nothing
+                    Return hit.Found AndAlso (hit.Sheet IsNot Nothing OrElse hit.Tube IsNot Nothing)
                 Case LeftDownMessage
                     pressHit = PlainHit(at)
-                    If Not pressHit.Found OrElse pressHit.Sheet Is Nothing Then
+                    If Not pressHit.Found OrElse (pressHit.Sheet Is Nothing AndAlso pressHit.Tube Is Nothing) Then
                         PickNothing()
                         Return False
                     End If
@@ -219,6 +219,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Ilma käsuta: ava serva lähedal ava, muidu see, mis hiire all on.
     Private Function PlainHit(at As System.Drawing.Point) As SceneHit
         Dim hole = HoleUnder(at, False)
+        If Not hole.Found Then hole = TubeHoleUnder(at)
         Return If(hole.Found, hole, HitScene(at, Nothing, True))
     End Function
 
@@ -233,8 +234,10 @@ Partial Friend NotInheritable Class CadWorkspace
             If scenePicked.Contains(piece) Then scenePicked.Remove(piece) Else scenePicked.Add(piece)
         Next
         pickedHit = If(scenePicked.Count = 0, Nothing, hit)
-        Report(If(pickedHit.Found, DescribePiece(hit), ""))
+        If pickedHit.Tube IsNot Nothing Then currentTube = pickedHit.Item
+        Report(If(pickedHit.Found, If(hit.Tube Is Nothing, DescribePiece(hit), DescribeTube(hit)), ""))
         FillSheetPanel()
+        ShowRightPanel()
         RefreshMarks()
     End Sub
 
@@ -307,7 +310,15 @@ Partial Friend NotInheritable Class CadWorkspace
             menu.Items.Add(New ToolStripSeparator())
         Else
             Dim hit = PlainHit(at)
-            If hit.Found AndAlso hit.Sheet IsNot Nothing Then
+            If hit.Found AndAlso hit.Tube IsNot Nothing Then
+                PickPiece(hit, False)
+                If IsTubeHole(hit) Then add("Kustuta ava", Sub() RemovePickedTube())
+                If Lightened(hit) IsNot Nothing AndAlso Not IsTubeHole(hit) Then add("Tee ots sirgeks", Sub() RemovePickedTube())
+                If IsTubeSkin(hit) Then add("Ring-ava siia", Sub() HoleHere(hit))
+                add("Kaldlõige", Sub() StartSteps("Kaldlõige", Function() StepsTubeCut(TubeEndKind.Miter)))
+                add("Laotus joonisele", Sub() TubeToDrawing())
+                menu.Items.Add(New ToolStripSeparator())
+            ElseIf hit.Found AndAlso hit.Sheet IsNot Nothing Then
                 PickPiece(hit, False)
                 If IsHole(hit) Then add("Nihuta ava", Sub() StartSteps("Nihuta ava", Function() StepsMoveHole(hit)))
                 If IsFreeRim(hit) Then

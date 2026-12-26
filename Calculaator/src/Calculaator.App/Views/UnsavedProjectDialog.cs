@@ -4,11 +4,11 @@ using System.Windows.Controls;
 namespace FinestSteelCalculator.App.Wpf.Views;
 
 /// <summary>
-/// Kiri v2 (Jüri 08.11): Fail → Uus projekt, kui töös on detaile: „Projekt on salvestamata” ja kolm valikut (Windowsi Yes/No asemel):
+/// Kiri v2 (Jüri 08.11): Fail → Uus projekt (2.7.33: ka Ava projekt, Taasta salvestamata töö ja Lehemeistri sulgemine), kui töös on detaile: „Projekt on salvestamata” ja kolm valikut (Windowsi Yes/No asemel):
 /// <list type="bullet">
-/// <item><b>Salvesta</b> – avab projekti salvestamise dialoogi; õnnestunud salvestuse järel luuakse uus projekt, salvestusdialoogist
+/// <item><b>Salvesta</b> – salvestab projekti (uuel tööl avab salvestamise dialoogi) ja täidab siis käsu, salvestusdialoogist
 ///   loobudes jääb praegune töö alles;</item>
-/// <item><b>Jätka</b> – jätkab salvestamata ja loob uue projekti;</item>
+/// <item><b>Jätka</b> – täidab käsu salvestamata;</item>
 /// <item><b>Tühista</b> – tühistab käsu (ka Esc ja akna sulgemine).</item>
 /// </list>
 /// </summary>
@@ -37,8 +37,8 @@ internal static class UnsavedProjectDialog
         root.Children.Add(new TextBlock { Text = L("Projekt on salvestamata", "The project is not saved"), FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         var hint = new TextBlock
         {
-            Text = L("Salvesta – salvesta projekt ja loo uus. Jätka – loo uus projekt salvestamata. Tühista – jää praeguse projekti juurde.",
-                "Save – save the project, then create a new one. Continue – create a new project without saving. Cancel – stay in the current project."),
+            Text = L("Salvesta – salvesta projekt ja jätka siis. Jätka – jätka salvestamata, muudatused lähevad kaotsi. Tühista – jää praeguse projekti juurde.",
+                "Save – save the project, then continue. Continue – go on without saving, the changes are lost. Cancel – stay in the current project."),
             TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 6, 0, 0),
         };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Named.MutedBrush");

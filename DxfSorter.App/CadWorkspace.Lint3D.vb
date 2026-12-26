@@ -91,16 +91,16 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Lehtdetail tavaliseks kehaks: siis saab kasutada saki Kehad käske, seinu ja avasid enam eraldi muuta ei saa.</summary>
     Private Sub SheetsToSolids()
-        Dim found = Sheets()
-        If found.Count = 0 Then
-            UiMessage.Show(Me, "Mudelis ei ole lehtdetaili.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Dim found = Sheets(), pipes = Tubes()
+        If found.Count + pipes.Count = 0 Then
+            UiMessage.Show(Me, "Mudelis ei ole lehtdetaili ega toru.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Try
             Cursor = Cursors.WaitCursor
             StopCommand()
             PickNothing()
-            Dim made = found.Select(Function(one) (one.Item, Body:=SolidOf(one.Body.Part))).Where(Function(one) one.Body IsNot Nothing).ToList()
+            Dim made = found.Select(Function(one) (one.Item, Body:=SolidOf(one.Body.Part))).Concat(pipes.Select(Function(one) (one.Item, Body:=SolidOf(one.Body.Tube)))).Where(Function(one) one.Body IsNot Nothing).ToList()
             AsOneStep(Sub()
                           For Each one In made
                               cad.CadFrame.Project.SetDefaults(one.Body)
@@ -154,11 +154,17 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Mudel STEP-failina: ühest lehtdetailist kirjutatakse fail otse kirjeldusest, muidu läheb kogu mudel (lehtdetailid kehadena).</summary>
     Private Sub WriteStep(target As String, ByRef leftOut As Integer)
-        Dim items = SceneItems(), found = Sheets()
+        Dim items = SceneItems(), found = Sheets(), pipes = Tubes()
+        ' Ainult torud: fail kirjutatakse otse kirjeldusest ja avaneb hiljem jälle muudetavana.
+        If pipes.Count > 0 AndAlso pipes.Count = items.Count Then
+            TubeSolid.WriteAll(pipes.Select(Function(one) one.Body.Tube), target, openedName)
+            Return
+        End If
         If found.Count = 1 AndAlso items.Count = 1 Then
             found(0).Body.Part.Fold(target, If(openedName = "", "leht", openedName))
             Return
         End If
         If Not ProjectForExport(leftOut, solids:=True).Export(target, "stp") Then Throw New IOException("STEP-i eksport ei õnnestunud.")
+        StepImport.StepTidy.DropRepeatedBodies(target)
     End Sub
 End Class

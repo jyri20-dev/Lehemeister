@@ -361,7 +361,7 @@ public sealed partial class DrawingBatchPreparationWindow : Window
     // The files whose drawing has several similar views come out of the table into a list of their own (Jüri 08.10): the view is chosen there.
     private readonly ObservableCollection<BatchDrawingRow> viewRows = new();
     private readonly ListBox viewList = new() { MaxHeight = 120, DisplayMemberPath = nameof(BatchDrawingRow.ViewChoiceSummary) };
-    private readonly Border viewPanel = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+    private readonly Border viewPanel = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(0), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
     private readonly TextBlock viewPanelTitle = new() { Text = "Vajab vaate valikut", FontWeight = FontWeights.SemiBold };
     private CancellationTokenSource? cts;
     private readonly DataGridComboBoxColumn unitColumn = new() { Width = 70 };

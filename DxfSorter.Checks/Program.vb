@@ -4,6 +4,8 @@ Module Program
     Sub Main(args As String())
         If args.Length = 1 AndAlso args(0) = "--joonestus" Then
             ' Ainult Joonestuse 2D geomeetria (1.37.0): kiire kontroll käskude muutmisel.
+            TubeRegression.Run()
+            GeoDrawingRegression.Run()
             DraftRegression.Run()
             SheetPartRegression.Run()
             SheetSortRegression.Run()
@@ -106,6 +108,8 @@ Module Program
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(args(2))
         End If
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
+        TubeRegression.Run()
+        GeoDrawingRegression.Run()
         SharedReleaseRegression.Run()
         ' 1.28.1: vestluste ühine loogika (Windowsi aken ja veeb).
         ChatBoardRegression.Run()

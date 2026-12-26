@@ -188,7 +188,7 @@ Partial Friend Class BendCheckForm
         ' on ühel real (vasak paneel madalam, mahub väiksemale ekraanile). Kui lohistamisalale jääb alla 150 px, läheb see eraldi reale.
         Dim inputRow As New TableLayoutPanel With {.ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0, 2, 0, 6)}
         ' 1.13.53: kaherealine tekst (pealkiri + failitüübid), Puhasta punase tekstiga (Tag "danger").
-        dropArea = New DropZone("Lohista joonis siia" & Environment.NewLine & "või klõpsa · STEP, DXF, DWG, PDF", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
+        dropArea = New DropZone("Lohista joonis siia" & Environment.NewLine & "või klõpsa · STEP, DXF, DWG, PDF, GEO…", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
         Dim inputButtons = New Button() {sketchButton, clearDetailButton}
         dropArea.TabIndex = 0
         sketchButton.TabIndex = 1
@@ -375,7 +375,7 @@ Partial Friend Class BendCheckForm
         Next
         ' Kasutaja 15.12.2026: Lahtilaotus, Protokoll, Mahuta ja Kõrvuti nupud ära – 3D ja lahtilaotus on alati kõrvuti
         ' (kitsas aknas valikust), topeltklõps taastab vaate.
-        viewPicker.Items.AddRange(New Object() {"3D-detail", "Külgvaade", "Lahtilaotus", "Simulatsioon"})
+        viewPicker.Items.AddRange({"3D-detail", "Külgvaade", "Lahtilaotus", "Simulatsioon"}.Select(Function(text) DirectCast(UiText.Translate(text), Object)).ToArray())
         viewButtons.Controls.Add(viewPicker)
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton)
         viewButtons.Controls.Add(viewSimButton)
@@ -387,7 +387,7 @@ Partial Friend Class BendCheckForm
         canvas3D.DockTools(viewButtons)
         viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
-        simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
+        simScenePicker.Items.AddRange({"3D tööala", "3D pink", "Ristlõige"}.Select(Function(text) DirectCast(UiText.Translate(text), Object)).ToArray())
         simScenePicker.SelectedIndex = 0
         simPanel.Controls.Add(simScenePicker)
         simPanel.Controls.Add(simOrientationButton)
@@ -557,6 +557,15 @@ Partial Friend Class BendCheckForm
                            End Sub
         ' Ridade kõrgused muutuvad üksteise järel: lõplik mõõt võetakse siis, kui paigutus on valmis.
         Dim fitQueued = False, fitRounds = 0, fitTime = 0L, fitSize = Size.Empty
+        ' Väga kiirel vaadete vahetamisel (piir täis) mõõdetakse natuke hiljem veel üks kord (1.43.0).
+        Dim fitAgain As New Timer With {.Interval = 900}
+        AddHandler fitAgain.Tick, Sub()
+                                      fitAgain.Stop()
+                                      If IsDisposed OrElse Not IsHandleCreated Then Return
+                                      fitResultBar()
+                                      rightPanel.PerformLayout()
+                                  End Sub
+        AddHandler Disposed, Sub() fitAgain.Dispose()
         Dim fitLater = Sub()
                            fitResultBar()
                            If fitQueued OrElse Not IsHandleCreated Then Return
@@ -565,7 +574,10 @@ Partial Friend Class BendCheckForm
                            fitTime = Environment.TickCount64
                            fitSize = rightPanel.Size
                            fitRounds += 1
-                           If fitRounds > 8 Then Return
+                           If fitRounds > 8 Then
+                               If Not fitAgain.Enabled Then fitAgain.Start()
+                               Return
+                           End If
                            fitQueued = True
                            BeginInvoke(Sub()
                                            fitQueued = False
@@ -1323,16 +1335,17 @@ Partial Friend Class BendCheckForm
 
     ' Numbrid ja viimase rea painde lahtrid (hallid, ei kasutata).
     Private Sub StyleRows()
+        Dim shut = If(AppTheme.Dark, Color.FromArgb(58, 68, 80), Color.Gainsboro)
         For i = 0 To flangeGrid.Rows.Count - 1
             Dim lastRow = i = flangeGrid.Rows.Count - 1
             Dim gridRow = flangeGrid.Rows(i)
             gridRow.Cells("Nr").Value = If(i < flangeGrid.Rows.Count - 1, "P" & (i + 1).ToString(CultureInfo.InvariantCulture), "")
             gridRow.Cells("Nurk").ReadOnly = lastRow
             gridRow.Cells("Suund").ReadOnly = lastRow
-            gridRow.Cells("Nurk").Style.BackColor = If(lastRow, Color.Gainsboro, Color.Empty)
-            gridRow.Cells("Nurk").Style.ForeColor = If(lastRow, Color.Gainsboro, Color.Empty)
-            gridRow.Cells("Suund").Style.BackColor = If(lastRow, Color.Gainsboro, Color.Empty)
-            gridRow.Cells("Suund").Style.ForeColor = If(lastRow, Color.Gainsboro, Color.Empty)
+            gridRow.Cells("Nurk").Style.BackColor = If(lastRow, shut, Color.Empty)
+            gridRow.Cells("Nurk").Style.ForeColor = If(lastRow, shut, Color.Empty)
+            gridRow.Cells("Suund").Style.BackColor = If(lastRow, shut, Color.Empty)
+            gridRow.Cells("Suund").Style.ForeColor = If(lastRow, shut, Color.Empty)
         Next
         FitGridHeight()
     End Sub
@@ -1641,7 +1654,7 @@ Partial Friend Class BendCheckForm
                     problem = If(unknownCount > 1, "Ainult üks äär võib olla x. Sisesta siia pikkus.", Nothing)
                 End If
                 cell.ErrorText = If(problem, "")
-                cell.Style.BackColor = If(problem Is Nothing, Color.Empty, Color.MistyRose)
+                cell.Style.BackColor = If(problem Is Nothing, Color.Empty, If(AppTheme.Dark, Color.FromArgb(104, 40, 46), Color.MistyRose))
                 cell.Style.ForeColor = If(problem Is Nothing, Color.Empty, AppTheme.Ink)
                 If problem IsNot Nothing AndAlso first Is Nothing Then first = "Rida " & (i + 1).ToString() & ", veerg '" & flangeGrid.Columns(columnName).HeaderText & "': " & problem
             Next
@@ -1961,25 +1974,32 @@ Partial Friend Class BendCheckForm
 
     Private Sub OpenDrawing()
         Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava joonis või vali koos DXF ja PDF"), .Multiselect = True,
-            .Filter = UiMessage.DialogFilter("Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf;*.bpx)|*.step;*.stp;*.dxf;*.dwg;*.pdf;*.bpx|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf|Pingi programm (*.bpx)|*.bpx")}
+            .Filter = UiMessage.DialogFilter("Joonised (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT, BPX)|*.step;*.stp;*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl;*.pdf;*.bpx|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|TruTops GEO, IGES, SVG, PLT|*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl|PDF-joonis (*.pdf)|*.pdf|Pingi programm (*.bpx)|*.bpx")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenDrawingFiles(dialog.FileNames)
         End Using
     End Sub
 
-    Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".pdf", ".bpx"}
+    Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl", ".pdf", ".bpx"}
 
     ''' <summary>1.22.0: Joonestuses tehtud laotus (DXF paindejoonte kihiga) avatakse nagu iga teine joonis.</summary>
-    Friend Sub OpenDrawingFromSketch(fileName As String)
+    ''' <summary>Joonestuse detail; material: Joonestuse ribal valitud materjal ("" = Painutuse valik jääb).</summary>
+    Friend Sub OpenDrawingFromSketch(fileName As String, Optional material As String = "")
+        sketchMaterial = material
         ' Värskelt loodud vaates laetakse painde andmed alles esimesel näitamisel (Shown): joonis avatakse pärast seda.
         If Not bendDataLoaded Then
             sketchFileWaiting = fileName
             Return
         End If
-        OpenDrawingFiles(New String() {fileName})
+        Try
+            OpenDrawingFiles(New String() {fileName})
+        Finally
+            sketchMaterial = ""
+        End Try
     End Sub
 
     Private bendDataLoaded As Boolean
+    Private sketchMaterial As String = ""
     Private sketchFileWaiting As String
     Private shareWaiting As (Message As NasShare.ShareMessage, Files As List(Of String))
 
@@ -1989,7 +2009,7 @@ Partial Friend Class BendCheckForm
         If sketchFileWaiting IsNot Nothing Then
             Dim waiting = sketchFileWaiting
             sketchFileWaiting = Nothing
-            OpenDrawingFiles(New String() {waiting})
+            OpenDrawingFromSketch(waiting, sketchMaterial)
         ElseIf shareWaiting.Message IsNot Nothing Then
             Dim waiting = shareWaiting
             shareWaiting = Nothing
@@ -2001,14 +2021,19 @@ Partial Friend Class BendCheckForm
     Private Sub OpenDrawingFiles(names As String())
         If names Is Nothing OrElse names.Length = 0 Then Return
         If Not ConfirmDiscard("Kas asendan praeguse detaili valitud joonisega?") Then Return
+        ' 1.44.0: sama materjal mis Joonestuses, muidu tuleks siin teine tööriist ja teine mahaarvamine kui sealsel 3D detailil.
+        Dim sent = If(sketchMaterial = "", Nothing, bystronic?.Material(sketchMaterial))
+        If sent IsNot Nothing Then materialBox.SelectedItem = sent
         Try
             If Not Path.GetExtension(names(0)).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Cursor = Cursors.WaitCursor
             If names.Length = 1 AndAlso Path.GetExtension(names(0)).Equals(".bpx", StringComparison.OrdinalIgnoreCase) Then
                 OpenPressProgram(names(0))
                 Return
             End If
+            ' 1.43.0: ka GEO, IGES, SVG või PLT koos paindejoonise PDF-iga.
+            If names.Length = 2 AndAlso names.Any(Function(file) DxfSorter.ForeignDrawing.Needs(file)) Then names = names.Select(Function(file) If(DxfSorter.ForeignDrawing.Needs(file), ReadyDrawing(file), file)).ToArray()
             If names.Length = 1 Then
-                ImportDrawing(names(0))
+                ImportDrawing(ReadyDrawing(names(0)))
             ElseIf names.All(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) Then
                 ' 1.13.95: mitu PDF-i korraga (nt vasak ja parem detail) - enne keelduti, nüüd valib kasutaja, milline avada.
                 Dim chosen = ChooseDrawing(names)
@@ -2096,7 +2121,7 @@ Partial Friend Class BendCheckForm
                 End Try
                 LoadFlatDxf(fileName, profile)
             Case Else
-                Throw New InvalidDataException("Vali STEP-, STP-, DXF-, DWG- või PDF-fail.")
+                Throw New InvalidDataException("Vali STEP-, DXF-, DWG-, PDF-, GEO-, IGES-, SVG- või PLT-fail.")
         End Select
     End Sub
 
@@ -2586,8 +2611,7 @@ Partial Friend Class BendCheckForm
         pendingStepCorners = Nothing
         Try
             Cursor = Cursors.WaitCursor
-            Dim model = SheetMetalModel.Load(fileName)
-            model.Corners = cornerReport
+            Dim model = SheetMetalModel.Load(fileName, cornerReport)
             stepModel = model
             replaced = True
             stepSolidMesh = SolidPreview(model)
@@ -2632,6 +2656,7 @@ Partial Friend Class BendCheckForm
     Private stepSolidMesh As List(Of MeshQuad)
     Private stepSolidNote As String = ""
 
+    Private stepSeenBelow As Boolean
     ' Võrk, mille pooled on praegu vahetatud (Nothing = mudeli enda järgi).
     Private turnedSolid As List(Of MeshQuad)
     Private turnedBent As List(Of MeshQuad)
@@ -2689,6 +2714,7 @@ Partial Friend Class BendCheckForm
         stepConstantSection = profile IsNot Nothing AndAlso profile.IsConstantSection
         profileBendReferences = If(profile?.BendReferences, New List(Of (BendIndex As Integer, SourceStep As Integer)))
         stepRolledProfile = stepIsProfile AndAlso profile.RolledBends > 0
+        stepSeenBelow = stepIsProfile AndAlso profile.IsTurned
         ' 1.41.0: tabelis ja simulatsioonis võib profiil olla teistpidi kui mudelis; 3D-detail näitab siis samu pooli samade värvidega.
         TurnSides(stepSolidMesh, turnedSolid, stepIsProfile AndAlso profile.IsTurned)
         ' Joonisest painutatud võrgu pooled tulevad joonise märgetest, mudeli põhipind võib olla joonise teine pool.
@@ -2749,7 +2775,8 @@ Partial Friend Class BendCheckForm
         If stepModel Is Nothing Then Return
         Try
             stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
-            flatCanvas.DisplayPattern(stepShop.Pattern, rowForLine:=AddressOf ProfileBendRow)
+            ' Kui tabelis on detail teistpidi kui mudelis, on lahtilaotus alumiselt poolelt nähtud: nooled on siis tabeliga vastupidi.
+            flatCanvas.DisplayPattern(stepShop.Pattern, If(stepSeenBelow, "STEP-i lahtilaotus alumiselt poolelt", "STEP-i lahtilaotus"), rowForLine:=AddressOf ProfileBendRow)
             flatCanvas.MarkHoles(stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex))
             If currentView <> "sim" Then HighlightCurrent()
             Dim stepNotes = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(problem) "✖ " & problem).

@@ -99,6 +99,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
         ' 3D töösakk: eskiis, eskiisist keha, valmis kehad, liitmine ja servad.
         BuildSheetTab()
+        BuildTubeTab()
         ribbon.AddTab("Kehad", "3d")
         SelectGroup()
         ribbon.AddGroup("Eskiis")
@@ -316,6 +317,12 @@ Partial Friend NotInheritable Class CadWorkspace
         LoadSideKeys()
         AddHandler Resize, Sub() ApplySizes()
         AddHandler ribbon.TabChanged, Sub() ShowBottomTools()
+        AddHandler ribbon.Pressing, Sub(e) e.Cancel = Not CommitPanel()
+        AddHandler ribbon.TabChanged, Sub()
+                                          ShowRightPanel()
+                                          If SideMode() = shownSide OrElse Not sideKeys.ContainsKey(SideMode()) Then Return
+                                          ApplySideBar()
+                                      End Sub
         AddHandler host.Resize, Sub() PlaceFields()
     End Sub
 
@@ -362,6 +369,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Next
         StyleCommandPanel(strip, ink, paper)
         StyleSheetPanel(strip, ink, paper)
+        StyleTubePanel(strip, ink, paper)
+        StylePartBar(strip, ink, paper, accent)
         penHost.Width = CInt(190 * ratio)
         penHost.Padding = New Padding(CInt(8 * ratio), CInt(5 * ratio), CInt(4 * ratio), CInt(5 * ratio))
         penHost.BackColor = strip
@@ -612,10 +621,13 @@ Partial Friend NotInheritable Class CadWorkspace
         If total = lastStructureCount AndAlso (Date.UtcNow - lastStructureCheck).TotalSeconds < 3 Then Return
         lastStructureCount = total
         lastStructureCheck = Date.UtcNow
-        If Not draftStyle Then
+        If draftStyle Then
+            FollowSheet()
+        Else
             ' Tagasivõtmine või kustutamine: valitud osa ei pruugi enam olla.
             If pickedHit.Found AndAlso Not SceneItems().Contains(pickedHit.Item) Then PickNothing()
             FollowSheet()
+            FollowTube()
             Dim facts = PartFacts()
             If partNote.Text <> facts Then partNote.Text = facts
         End If
@@ -668,6 +680,7 @@ Partial Friend NotInheritable Class CadWorkspace
             countLabel.Tag = detail
             flatTips.SetToolTip(countLabel, detail)
         End If
+        ShowPartBar()
     End Sub
 
     ' ---------- vaate vahetus ja lõuend ----------
@@ -718,6 +731,8 @@ Partial Friend NotInheritable Class CadWorkspace
                 SeeHome()
             End If
             lastStructureCount = -1
+            FillStock()
+            ShowPartBar()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus: vaate vahetus", ex)
         End Try
@@ -924,17 +939,22 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Shared ReadOnly SideDefaults3D As String() = {"Uus leht|sheetnew", "Sein|wall", "Tõmba serva|pulledge", "Ring-ava|holeround", "Nelinurkne ava|holerect", "Laota lahti|unfold", "Mõõda|measure", "-",
         "Algvaade|viewiso", "Kogu detail aknasse|zoomfit", "Otsevaade pinnale|viewplan", "Pealt|viewtop", "Eest|viewfront", "Paremalt|viewright"}
 
+    ' 1.43.0: sakil Toru on vasakul toru tööriistad.
+    Private Shared ReadOnly SideDefaultsTube As String() = {"Ümartoru|tuberound", "Nelikanttoru|tubebox", "Kaldlõige|tubemiter", "Sadul|tubesaddle", "Ring-ava|tubehole", "Nelinurkne ava|tubesquare", "Laotus joonisele|tubespread", "Mõõda|measure", "-",
+        "Algvaade|viewiso", "Kogu detail aknasse|zoomfit", "Otsevaade pinnale|viewplan", "Pealt|viewtop", "Eest|viewfront", "Paremalt|viewright"}
+
     Private Shared Function SideFile() As String
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-kulgriba.txt")
     End Function
 
     Private Function SideMode() As String
-        Return If(draftStyle, "2d", "3d")
+        Return If(draftStyle, "2d", If(ribbon.OpenTab = "Toru", "toru", "3d"))
     End Function
 
     Private Sub LoadSideKeys()
         sideKeys("2d") = New List(Of String)(SideDefaults2D)
         sideKeys("3d") = New List(Of String)(SideDefaults3D)
+        sideKeys("toru") = New List(Of String)(SideDefaultsTube)
         Try
             If Not File.Exists(SideFile()) Then Return
             Dim read As New Dictionary(Of String, List(Of String))
@@ -971,7 +991,7 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub ApplySideBar()
-        Dim available = ribbon.ItemsForMode(SideMode())
+        Dim available = ribbon.ItemsForMode(If(draftStyle, "2d", "3d"))
         Dim list As New List(Of RibbonItem)
         For Each key In sideKeys(SideMode())
             If key = "-" Then
@@ -983,7 +1003,10 @@ Partial Friend NotInheritable Class CadWorkspace
             If found IsNot Nothing AndAlso Not list.Contains(found) Then list.Add(found)
         Next
         sideBar.SetItems(list)
+        shownSide = SideMode()
     End Sub
+
+    Private shownSide As String = ""
 
     Private Sub ChangeSide(change As Action)
         change()
@@ -1034,7 +1057,7 @@ Partial Friend NotInheritable Class CadWorkspace
         menu.Items.Add(DxfSorter.UiText.Translate("Taasta algne tööriistariba"), Nothing,
                        Sub(sender, e) ChangeSide(Sub()
                                                     keys.Clear()
-                                                    keys.AddRange(If(mode = "2d", SideDefaults2D, SideDefaults3D))
+                                                    keys.AddRange(If(mode = "2d", SideDefaults2D, If(mode = "toru", SideDefaultsTube, SideDefaults3D)))
                                                 End Sub))
         menu.Items.Add(New ToolStripMenuItem(DxfSorter.UiText.Translate("Käsu lisamiseks tee lindi nupul paremklõps")) With {.Enabled = False})
         ShowSideMenu(menu, place)

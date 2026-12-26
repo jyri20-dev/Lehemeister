@@ -50,8 +50,9 @@ public partial class QuoteRecord
     public string MachineMinStr => Minutes(MachineMin);
     public string HumanMinStr => Minutes(HumanMin);
     public string JobMinStr => Minutes(JobMin);
+    /// <summary>Andmebaasis on aeg UTC (datetime('now')), ekraanil arvuti kohalik aeg.</summary>
     public string DateStr => string.IsNullOrEmpty(CreatedAt) ? "" :
-        DateTime.TryParse(CreatedAt, out var d) ? d.ToString("dd.MM.yyyy HH:mm") : CreatedAt;
+        DateTimeOffset.TryParse(CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : CreatedAt;
 
     /// <summary>„12,3 min”; puuduv aeg (vana rida) „—”.</summary>
     private static string Minutes(double? value) => value is double v && double.IsFinite(v) ? $"{v:0.0} min" : "—";
@@ -85,6 +86,8 @@ public class QuoteRowRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? BatchMaterialKey { get; set; }
     /// <summary>Partii paksuse valik; null = valimata (read hoiavad oma paksust).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double? BatchThicknessMm { get; set; }
+    /// <summary>2.7.33: detail tervikuna (torgete arv, kontuurid, operatsioonid), pakitult (<see cref="QuotePart"/>); null = varem salvestatud pakkumine.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? Part { get; set; }
 }
 
 /// <summary>Töö koguaja jaotus pakkumises (veerg <c>time_breakdown_json</c>, 2.7.16): <see cref="JobTimeBreakdown"/> kompaktne

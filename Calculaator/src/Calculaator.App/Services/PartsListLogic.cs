@@ -25,10 +25,12 @@ public static class PartsListLogic
     /// <summary>Ctrl+Shift+klõpsu lahter: materjal või pink.</summary>
     public enum Cell { Material, Machine }
 
-    /// <summary>Partii materjali võrdluse võti: rühm, mark, seisund ja paksus (tõstutundetu, tühikud kärbitud); paksuseta „?”.</summary>
-    public static string MaterialKey(string? group, string? mark, string? temper, double? thicknessMm)
+    /// <summary>Partii materjali võrdluse võti: rühm, mark, seisund ja paksus (tõstutundetu, tühikud kärbitud); paksuseta „?”.
+    /// <paramref name="record"/> on materjalide tabeli täpne kirje: S355 JR ja S355 J2 näevad nimekirjas ühesugused välja, aga on eri materjal.</summary>
+    public static string MaterialKey(string? group, string? mark, string? temper, double? thicknessMm, string? record = null)
         => string.Join("|", Norm(group), Norm(mark), Norm(temper),
-            thicknessMm is double t && t > 0 && double.IsFinite(t) ? Math.Round(t, 3).ToString("0.###", Inv) : "?");
+            thicknessMm is double t && t > 0 && double.IsFinite(t) ? Math.Round(t, 3).ToString("0.###", Inv) : "?")
+            + (string.IsNullOrWhiteSpace(record) ? "" : "|" + Norm(record));
 
     private static string Norm(string? s) => (s ?? string.Empty).Trim().ToLowerInvariant();
 

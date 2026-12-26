@@ -236,7 +236,7 @@ sealed class FinalCheckSmoke : ISmokeSection
 
                 var timeTable = (Grid)window.FindName("TimeTable");
                 var timeLabels = timeTable.Children.OfType<TextBlock>().Where(t => Grid.GetColumn(t) == 0).Select(t => t.Text).ToList();
-                check(timeLabels.Contains("Masina lõikeaeg") && timeLabels.Contains("KOGUAEG") && timeLabels.Count >= 4,
+                check(timeLabels.Contains("Masina lõikeaeg") && timeLabels.Contains("Koguaeg") && timeLabels.Count >= 4,
                     $"window table 2: machine cutting time and TOTAL rows from JobTimeService (2.7.15 facade without human_factor.json): {string.Join(" | ", timeLabels)}");
                 var legacyText = ((TextBlock)window.FindName("TxtLegacyTime")).Text;
                 var changeText = ((TextBlock)window.FindName("TxtCutTimeChange")).Text;
@@ -420,7 +420,7 @@ sealed class FinalCheckSmoke : ISmokeSection
             var main = new MainWindow();
             ctx.Exercise(main);
             // 2.7.22 (Jüri): the „Töö” menu is gone; the manual final check opens from the settings navigation button „Kalkulatsiooni kontroll”
-            // (group „PAIGUTUS JA ARVUTUS”, Click = MenuFinalCheck_Click → FinalCheckHooks.ManualOpen).
+            // (group „Paigutus ja arvutus”, Click = MenuFinalCheck_Click → FinalCheckHooks.ManualOpen).
             main.EnterSettingsMode();
             var settingsNav = (StackPanel)main.FindName("SettingsNav");
             var menu = settingsNav.Children.OfType<Button>().FirstOrDefault(b => (b.Content as string) == "Kalkulatsiooni kontroll");
@@ -505,7 +505,7 @@ sealed class FinalCheckSmoke : ISmokeSection
                 "project file: FinalCheck and CutTimeModel round-trip through JSON; an old file without them reads as unconfirmed");
 
             // ── 10. Kõik uued tekstid on tõlgitud ──
-            var texts = new List<string> { "✔ Arvuta", "Lõppkontroll...", "_Töö", "Lõppkontroll", "Olen kontrollinud", "Kinnita", "Tagasi", "KOGUAEG", "Lehe mahavõtt" };
+            var texts = new List<string> { "✔ Arvuta", "Lõppkontroll...", "_Töö", "Lõppkontroll", "Olen kontrollinud", "Kinnita", "Tagasi", "Koguaeg", "Lehe mahavõtt" };
             var untranslated = texts.Where(t => UiLanguage.Translate(t, "en") == t).ToList();
             var fresh = new FinalCheckWindow();
             foreach (var element in LogicalDescendants(fresh).OfType<FrameworkElement>())

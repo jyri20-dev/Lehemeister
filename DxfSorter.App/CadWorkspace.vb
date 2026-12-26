@@ -14,6 +14,12 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Mudel salvestati STEP-failina ja tuleb avada Painutuses.</summary>
     Public Event OpenInBending(fileName As String)
+    ''' <summary>Ribal valitud materjal: Painutus arvutab sama materjaliga.</summary>
+    Friend ReadOnly Property StockMaterial As String
+        Get
+            Return sheetMaterial
+        End Get
+    End Property
 
     ''' <summary>Lahtilaotuse režiimi detail painutatud tahkisena (STEP-faili tee) või Nothing, kui seda ei saa teha.</summary>
     Friend Property BentStepSource As Func(Of String)
@@ -36,12 +42,15 @@ Partial Friend NotInheritable Class CadWorkspace
         BuildBars()
         Controls.Add(host)
         BuildSheetPanel()
+        BuildTubePanel()
+        BuildPartBar()
         BuildImportPanel()
         Controls.Add(sideBar)
         Controls.Add(bottomBar)
         Controls.Add(commandPanel)
+        Controls.Add(partBar)
         Controls.Add(ribbon)
-        FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg", ".pdf"}, Sub(names) OpenFile(names(0)))
+        FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg", ".geo", ".igs", ".iges", ".svg", ".plt", ".hpgl", ".pdf"}, Sub(names) OpenFile(names(0)))
     End Sub
 
 
@@ -96,6 +105,7 @@ Partial Friend NotInheritable Class CadWorkspace
             auxMode = aux
             SendCommand("MenuId." & menuId)
             If menuId = "Edit.Undo" OrElse menuId = "Edit.Redo" Then FollowSheet()
+            If menuId = "Edit.Undo" OrElse menuId = "Edit.Redo" Then FollowTube()
             cad.CadCanvas.Focus()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: käsk " & menuId, ex)
@@ -114,6 +124,8 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Function ConfirmReplace() As Boolean
         If Not HasObjects() Then Return True
+        ' Toru ei tule Ctrl+Z-ga tagasi, kui mudel asendatakse (näiteks laotuse avamisel).
+        If Tubes().Count > 0 Then Return UiMessage.Show(Me, "Mudelis on toru. See asendatakse ja Ctrl+Z seda tagasi ei too: kui toru on veel vaja, salvesta see enne STEP-ina. Kas jätkan?", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
         Return UiMessage.Show(Me, "Praegune mudel asendatakse. Kas jätkan?", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
     End Function
 
@@ -134,34 +146,55 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Sub ChooseFile()
         Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava mudel või joonis"),
-                                                 .Filter = UiMessage.DialogFilter("Mudelid ja joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf")}
+                                                 .Filter = UiMessage.DialogFilter("Mudelid ja joonised (STEP, DXF, DWG, PDF, GEO, IGES, SVG, PLT)|*.step;*.stp;*.dxf;*.dwg;*.geo;*.igs;*.iges;*.svg;*.plt;*.hpgl;*.pdf")}
             If dialog.ShowDialog(FindForm()) = DialogResult.OK Then OpenFile(dialog.FileName)
         End Using
     End Sub
 
+    ''' <summary>Viimasel avamisel vastati küsimusele „Kas jätkan?“ ei: mudel jäi alles.</summary>
+    Friend Property Declined As Boolean
+
     ''' <summary>Avab STEP-, DXF-, DWG- või PDF-faili (asendab praeguse mudeli pärast küsimist). Joonis puhastatakse vormistusest;
     ''' asIs = True: avatakse täpselt nii, nagu failis on (Painutusest tulnud laotus).</summary>
     Friend Sub OpenFile(fileName As String, Optional asIs As Boolean = False)
+        Declined = False
         If Not EnsureStarted() Then Return
         If IO.Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then
             OpenPdfPage(fileName, 0)
             Return
         End If
-        If Not ConfirmReplace() Then Return
+        If Not ConfirmReplace() Then
+            Declined = True
+            Return
+        End If
         ForgetImport()
+        Dim given = fileName
         Try
             Cursor = Cursors.WaitCursor
+            ' 1.42.0: TruTopsi GEO ja IGES teisendatakse DXF-iks.
+            If DxfSorter.ForeignDrawing.Needs(given) Then
+                Dim note As String = Nothing
+                fileName = DxfSorter.ForeignDrawing.AsDxf(given, note)
+                ForeignNotice.Tell(Me, given, note)
+            End If
             Dim kind = Path.GetExtension(fileName).ToLowerInvariant()
             Dim format = If(kind = ".dxf", "dxf", If(kind = ".dwg", "dwg", "stp"))
             ' 1.40.0: ühe paksusega lehtdetail avaneb muudetavana (seinad, avad, laotus); muu STEP tavalise kehana.
+            If format = "stp" AndAlso OpenAsTubes(fileName) Then Return
             If format = "stp" AndAlso Not draftStyle Then
                 Dim part = TrySheet(fileName)
-                If part IsNot Nothing Then
+                Dim unread = False
+                Dim wires = If(part Is Nothing, Nothing, WiresBeside(fileName, part, unread))
+                If wires IsNot Nothing Then
                     cad.CadFrame.Project = CADability.Project.CreateSimpleProject()
                     openedName = Path.GetFileNameWithoutExtension(fileName)
                     ShowStyle(False)
                     ShowOpenedSheet(part)
-                    statusLabel.Text = DxfSorter.UiText.Translate("Avatud lehtdetailina:") & " " & Path.GetFileName(fileName)
+                    For Each wire In wires
+                        DrawingModel.Add(wire)
+                    Next
+                    statusLabel.Text = DxfSorter.UiText.Translate("Avatud lehtdetailina:") & " " & Path.GetFileName(fileName) &
+                        If(unread, ". " & DxfSorter.UiText.Translate("Failis on ka jooni, mida ei saanud lugeda: avanes ainult leht."), "")
                     Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", "lehtdetail", fileName)
                     Return
                 End If
@@ -182,12 +215,17 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.Project = loaded
             openedName = Path.GetFileNameWithoutExtension(fileName)
             AbsorbBendNotes()
+            Dim stock = If(format = "stp", "", GuessStock(given))
             ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
             ShowStyle(draftStyle)
             ' 1.28.2: uue mudeli vaade on vaikimisi pealtvaade – 3D mudel avatakse ruumilises vaates (enne jäi STEP pealt vaadatuna lapik).
             If draftStyle Then SendCommand("MenuId.Zoom.Total") Else SeeHome()
-            statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
-            Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)
+            statusLabel.Text = DxfSorter.UiText.Translate("Avatud:") & " " & Path.GetFileName(given) & stock
+            Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, given)
+        Catch ex As InvalidDataException
+            ' Fail on loetav, aga selles ei ole seda, mida Joonestus näitab (nt IGES-is on ainult 3D-pinnad): selgitus, mitte veateade.
+            Diagnostics.EventInfo("Joonestus 2D/3D: faili ei avatud", ex.Message, given, "rejected_input")
+            UiMessage.Show(Me, Path.GetFileName(given) & Environment.NewLine & Environment.NewLine & ex.Message, "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: faili avamine", ex, fileName)
         Finally
@@ -240,6 +278,12 @@ Partial Friend NotInheritable Class CadWorkspace
                     ' 3D lehtdetailist läheb DXF-i lahtilaotus koos paindejoonte kihiga.
                     Dim body = Sheets()(0).Body
                     body.Part.ToDxf(TextHeightFor(body)).Save(dialog.FileName)
+                ElseIf Not draftStyle AndAlso Tubes().Count > 0 AndAlso SceneItems().Count = Tubes().Count Then
+                    ' Torust läheb DXF-i välispinna laotus 1 : 1; mitme toru korral valitud toru oma.
+                    Dim pipe = OneTube()
+                    If pipe Is Nothing Then Return
+                    Dim spread As New DxfSorter.Bending.TubeSpread(pipe.Tube.Part)
+                    spread.ToDxf().Save(dialog.FileName)
                 Else
                     leftOut = ExportDrawing(dialog.FileName, bare)
                 End If
@@ -335,6 +379,10 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Sub SendToBending()
         If Not EnsureStarted() Then Return
         Dim solids = 0
+        If Tubes().Count > 0 Then
+            UiMessage.Show(Me, "Mudelis on toru. Painutus töötab lehtdetailiga; toru salvesta STEP-ina.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         If HasObjects() Then solids = cad.CadFrame.Project.GetActiveModel().AllObjects.OfType(Of CADability.GeoObject.Solid)().Count() + Sheets().Count
         ' 1.28.2: 2D joonis (laotus paindejoonte kihiga või ainult kontuur) läheb Painutusse DXF-ina – Painutus loeb selle nagu iga teise
         ' joonise, paindejooned kihtidel Bend Lines Up / Down jäävad painetena. Kehaga mudel läheb endiselt STEP-ina.

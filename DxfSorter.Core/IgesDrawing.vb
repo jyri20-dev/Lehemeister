@@ -9,7 +9,7 @@ Imports netDxf.Entities
 ' partiikontroll edasi töötlevad (puhastatud DXF läheb Painutusse ja Laserile nagu tavaline DXF).
 ' Loetakse: 100 ring/kaar, 102 liitkõver (selle osad on eraldi kirjetena), 106 polüjoon (vormid 11, 12, 63), 110 sirge,
 ' 124 teisendus, 126 B-splain (punktideks, kõõlu viga ≤ 0,01 mm). Tasapinnad ja 3D-pinnad (128, 143, 144 …) ning tekst (212)
-' jäetakse välja ja loendatakse märkuses. Peidetud (blanked) objektid jäetakse välja. Ühikud globaalsest sektsioonist → mm.
+' jäetakse välja ja loendatakse märkuses (1.42.0: tasane plaat, mis on ainult pindadena, loetakse suurimast tahust, vt AddPlate). Peidetud (blanked) objektid jäetakse välja. Ühikud globaalsest sektsioonist → mm.
 ' Vorming: IGES 5.3, fikseeritud 80-märgilised read (S, G, D, P, T sektsioonid).
 Public NotInheritable Class IgesDrawing
     Private Sub New()
@@ -160,6 +160,12 @@ Public NotInheritable Class IgesDrawing
                     skipped(entry.Type) = If(skipped.ContainsKey(entry.Type), skipped(entry.Type), 0) + 1
             End Select
         Next
+        Dim plate As String = Nothing
+        If document.Entities.All.Count() = 0 Then plate = AddPlate(document, entries, delimiter, recordEnd, scale)
+        If plate IsNot Nothing Then
+            summary = plate
+            Return document
+        End If
         If document.Entities.All.Count() = 0 Then Throw New InvalidDataException("IGES-failis ei ole 2D-jooni (sirged, kaared, polüjooned, splainid)." &
             If(skipped.Count > 0, " Failis on ainult objektid tüüpidega " & String.Join(", ", skipped.Keys) & " (nt 3D-pinnad): ekspordi CAD-ist DXF või STEP.", ""))
         Dim parts As New List(Of String) From {"IGES teisendati DXF-iks (" & UnitName(unitFlag) & " → mm): " & String.Join(", ", counts.Select(Function(c) c.Key & " " & c.Value.ToString(CultureInfo.InvariantCulture)))}
@@ -276,6 +282,166 @@ Public NotInheritable Class IgesDrawing
 
     Private Shared Function Apply(m As Double(), x As Double, y As Double, z As Double) As (X As Double, Y As Double)
         Return (m(0) * x + m(1) * y + m(2) * z + m(3), m(4) * x + m(5) * y + m(6) * z + m(7))
+    End Function
+
+    ' ---- 3D-mudelina salvestatud tasane leht ----
+
+    ' 1.42.0: mõni CAD (CATIA) kirjutab plaadi IGES-isse pindadena (144): jooni, mida joonistada, siis ei ole. Kui kaks suurimat tasast tahku
+    ' on ühesuurused, paralleelsed ja teineteisest lehe paksuse kaugusel, on see tasane plaat ning kontuur ja avad võetakse suurima tahu
+    ' servadest (142 → 102 → 100, 110). Painutatud või muu keha jääb lugemata: Nothing, kutsuja ütleb põhjuse.
+    Private NotInheritable Class PlateFace
+        Public Normal As Vector3
+        Public ReadOnly Loops As New List(Of List(Of PlateEdge))
+        Public Area As Double
+        Public Height As Double
+    End Class
+
+    Private NotInheritable Class PlateEdge
+        Public IsArc As Boolean
+        Public A As Vector3
+        Public B As Vector3
+        Public Center As Vector3
+        ' Kaare telg: kaar käib alguspunktist lõpppunkti vastupäeva ümber selle.
+        Public Axis As Vector3
+    End Class
+
+    Private Shared Function AddPlate(document As DxfDocument, entries As Dictionary(Of Integer, DirectoryEntry), delimiter As Char, recordEnd As Char, scale As Double) As String
+        Dim faces As New List(Of PlateFace)
+        Dim surfaces = 0
+        For Each entry In entries.Values.Where(Function(item) item.Type = 144)
+            surfaces += 1
+            Dim p = SplitFields(entry.Parameters, delimiter, recordEnd)
+            If p.Count < 5 Then Return Nothing
+            Dim carrier As DirectoryEntry = Nothing
+            If Not entries.TryGetValue(CInt(Number(p(1))), carrier) OrElse carrier.Type <> 108 Then Continue For
+            Dim plane = SplitFields(carrier.Parameters, delimiter, recordEnd)
+            If plane.Count < 5 Then Continue For
+            Dim face As New PlateFace
+            Dim matrix = TransformOf(carrier.Transform, entries, delimiter, recordEnd)
+            Dim normal As New Vector3(matrix(0) * Number(plane(1)) + matrix(1) * Number(plane(2)) + matrix(2) * Number(plane(3)),
+                                      matrix(4) * Number(plane(1)) + matrix(5) * Number(plane(2)) + matrix(6) * Number(plane(3)),
+                                      matrix(8) * Number(plane(1)) + matrix(9) * Number(plane(2)) + matrix(10) * Number(plane(3)))
+            If normal.Modulus() < 0.000001 Then Continue For
+            face.Normal = Vector3.Normalize(normal)
+            For k = 4 To 4 + CInt(Number(p(3)))
+                If k >= p.Count Then Return Nothing
+                Dim edges = PlateLoop(CInt(Number(p(k))), entries, delimiter, recordEnd, scale)
+                If edges Is Nothing OrElse edges.Count = 0 Then Return Nothing
+                face.Loops.Add(edges)
+            Next
+            faces.Add(face)
+        Next
+        If faces.Count < 2 Then Return Nothing
+        For Each face In faces
+            Dim u = Vector3.Zero, v = Vector3.Zero
+            PlateAxes(face, u, v)
+            face.Area = face.Loops.Select(Function(edges, index) If(index = 0, 1, -1) * Math.Abs(PlateArea(edges, u, v))).Sum()
+        Next
+        Dim top = faces.OrderByDescending(Function(face) face.Area).First()
+        Dim across = Function(face As PlateFace) Math.Abs(Vector3.DotProduct(face.Loops(0)(0).A - top.Loops(0)(0).A, top.Normal))
+        Dim back = faces.Where(Function(face) face IsNot top AndAlso Math.Abs(Vector3.DotProduct(face.Normal, top.Normal)) > 0.9999 AndAlso
+                                   Math.Abs(face.Area - top.Area) <= 0.001 * top.Area AndAlso across(face) > 0.05).OrderBy(Function(face) across(face)).FirstOrDefault()
+        If back Is Nothing Then Return Nothing
+        Dim thickness = across(back)
+        ' Kõik ülejäänud tasased tahud on plaadi servad: risti suure tahuga ja mitte laiemad kui paksus.
+        If faces.Any(Function(face) face IsNot top AndAlso face IsNot back AndAlso Math.Abs(Vector3.DotProduct(face.Normal, top.Normal)) > 0.01) Then Return Nothing
+
+        Dim right = Vector3.Zero, up = Vector3.Zero
+        PlateAxes(top, right, up)
+        Dim outward = Vector3.CrossProduct(right, up)
+        Dim flat = Function(p As Vector3) New Vector2(Vector3.DotProduct(p, right), Vector3.DotProduct(p, up))
+        Dim lines = 0, arcs = 0
+        For Each edge In top.Loops.SelectMany(Function(edges) edges)
+            Dim a = flat(edge.A), b = flat(edge.B)
+            If Not edge.IsArc Then
+                If Vector2.Distance(a, b) < 0.000001 Then Continue For
+                document.Entities.Add(New Line(a, b))
+                lines += 1
+                Continue For
+            End If
+            Dim c = flat(edge.Center), radius = Vector2.Distance(c, a)
+            If radius < 0.000001 Then Continue For
+            If Vector2.Distance(a, b) < 0.000001 Then
+                document.Entities.Add(New Circle(c, radius))
+            Else
+                If Vector3.DotProduct(edge.Axis, outward) < 0 Then
+                    Dim swap = a : a = b : b = swap
+                End If
+                document.Entities.Add(New Arc(c, radius, Normalize(Math.Atan2(a.Y - c.Y, a.X - c.X) * 180 / Math.PI), Normalize(Math.Atan2(b.Y - c.Y, b.X - c.X) * 180 / Math.PI)))
+            End If
+            arcs += 1
+        Next
+        If lines + arcs = 0 Then Return Nothing
+        GeoDrawing.AddStockNote(document, Math.Round(thickness, 2), "")
+        Return "IGES-is on tasane plaat 3D-pindadena (" & surfaces.ToString(CultureInfo.InvariantCulture) & " pinda): kontuur ja avad võeti suurimast tahust, sirge " & lines.ToString(CultureInfo.InvariantCulture) &
+            ", kaar " & arcs.ToString(CultureInfo.InvariantCulture) & "; mudeli paksus " & thickness.ToString("0.###", CultureInfo.InvariantCulture) & " mm."
+    End Function
+
+    ' Tahu teljestik: vaade pealt (Z), eest (−Y) või küljelt nii, et X ja Z suund säilivad.
+    Private Shared Sub PlateAxes(face As PlateFace, ByRef right As Vector3, ByRef up As Vector3)
+        Dim n = face.Normal
+        If Math.Abs(n.Z) > 0.9999 Then
+            right = Vector3.UnitX : up = Vector3.UnitY
+            Return
+        End If
+        If n.Y > 0.0001 OrElse Math.Abs(n.Y) <= 0.0001 AndAlso n.X < 0 Then n = -n
+        right = Vector3.Normalize(Vector3.CrossProduct(Vector3.UnitZ, n))
+        up = Vector3.CrossProduct(n, right)
+    End Sub
+
+    Private Shared Function PlateArea(edges As List(Of PlateEdge), right As Vector3, up As Vector3) As Double
+        Dim points As New List(Of Vector2)
+        For Each edge In edges
+            If Not edge.IsArc Then
+                points.Add(New Vector2(Vector3.DotProduct(edge.A, right), Vector3.DotProduct(edge.A, up)))
+                Continue For
+            End If
+            Dim start = edge.A - edge.Center, side = Vector3.CrossProduct(edge.Axis, start), finish = edge.B - edge.Center
+            Dim sweep = Math.Atan2(Vector3.DotProduct(finish, side), Vector3.DotProduct(finish, start))
+            If sweep <= 0.0000001 Then sweep += 2 * Math.PI
+            For k = 0 To 35
+                Dim p = edge.Center + start * Math.Cos(sweep * k / 36) + side * Math.Sin(sweep * k / 36)
+                points.Add(New Vector2(Vector3.DotProduct(p, right), Vector3.DotProduct(p, up)))
+            Next
+        Next
+        Dim total = 0.0
+        For k = 0 To points.Count - 1
+            Dim a = points(k), b = points((k + 1) Mod points.Count)
+            total += (a.X * b.Y - b.X * a.Y) / 2
+        Next
+        Return total
+    End Function
+
+    ' 142 (kõver pinnal) → ruumikõver (4. väli) → 102 liitkõver → sirged ja kaared; muu kõver = Nothing.
+    Private Shared Function PlateLoop(pointer As Integer, entries As Dictionary(Of Integer, DirectoryEntry), delimiter As Char, recordEnd As Char, scale As Double) As List(Of PlateEdge)
+        Dim entry As DirectoryEntry = Nothing
+        If Not entries.TryGetValue(pointer, entry) Then Return Nothing
+        Dim p = SplitFields(entry.Parameters, delimiter, recordEnd)
+        If entry.Type = 142 Then Return If(p.Count < 5, Nothing, PlateLoop(CInt(Number(p(4))), entries, delimiter, recordEnd, scale))
+        Dim result As New List(Of PlateEdge)
+        If entry.Type = 102 Then
+            If p.Count < 2 Then Return Nothing
+            For k = 1 To CInt(Number(p(1)))
+                If k + 1 >= p.Count Then Return Nothing
+                Dim piece = PlateLoop(CInt(Number(p(k + 1))), entries, delimiter, recordEnd, scale)
+                If piece Is Nothing Then Return Nothing
+                result.AddRange(piece)
+            Next
+            Return result
+        End If
+        Dim m = TransformOf(entry.Transform, entries, delimiter, recordEnd)
+        Dim place = Function(x As Double, y As Double, z As Double) New Vector3((m(0) * x + m(1) * y + m(2) * z + m(3)) * scale, (m(4) * x + m(5) * y + m(6) * z + m(7)) * scale, (m(8) * x + m(9) * y + m(10) * z + m(11)) * scale)
+        If entry.Type = 110 AndAlso p.Count >= 7 Then
+            result.Add(New PlateEdge With {.A = place(Number(p(1)), Number(p(2)), Number(p(3))), .B = place(Number(p(4)), Number(p(5)), Number(p(6)))})
+            Return result
+        End If
+        If entry.Type = 100 AndAlso p.Count >= 8 Then
+            Dim z = Number(p(1))
+            result.Add(New PlateEdge With {.IsArc = True, .Center = place(Number(p(2)), Number(p(3)), z), .A = place(Number(p(4)), Number(p(5)), z), .B = place(Number(p(6)), Number(p(7)), z),
+                                           .Axis = Vector3.Normalize(Vector3.CrossProduct(New Vector3(m(0), m(4), m(8)), New Vector3(m(1), m(5), m(9))))})
+            Return result
+        End If
+        Return Nothing
     End Function
 
     Private Shared Function Mirrors(m As Double()) As Boolean

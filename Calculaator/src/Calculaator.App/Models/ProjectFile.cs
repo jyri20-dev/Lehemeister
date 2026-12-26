@@ -16,6 +16,9 @@ public class ProjectFile
     public bool SelectedMaterialAnodized { get; set; }
     public string SelectedMaterialTemper { get; set; } = string.Empty;
     public double? SelectedThicknessMm { get; set; }
+    /// <summary>2.7.33: valitud täpne laokirje (materjali võti); vanas failis puudub = mark ja paksus.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedMaterialKey { get; set; }
     public string PrimarySheetSizeText { get; set; } = string.Empty;
     public string SecondarySheetSizeText { get; set; } = string.Empty;
     public string TertiarySheetSizeText { get; set; } = string.Empty;

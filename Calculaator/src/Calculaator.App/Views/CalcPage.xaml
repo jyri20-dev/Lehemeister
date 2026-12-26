@@ -24,12 +24,12 @@
 
         <!-- Toolbar button -->
         <Style x:Key="TBtnStyle" TargetType="{x:Type Button}">
-            <Setter Property="Foreground"      Value="{DynamicResource Theme.Foreground.FFFFFF}"/>
-            <Setter Property="Background"      Value="{DynamicResource Theme.Background.334155}"/>
-            <Setter Property="BorderBrush"     Value="{DynamicResource Theme.BorderBrush.334155}"/>
+            <Setter Property="Foreground"      Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="Background"      Value="{DynamicResource Theme.Named.PanelBrush}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource Theme.Named.BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize"        Value="13"/>
-            <Setter Property="FontWeight"      Value="SemiBold"/>
+            <Setter Property="FontWeight"      Value="Normal"/>
             <Setter Property="Height"          Value="33"/>
             <Setter Property="Padding"         Value="11,0"/>
             <Setter Property="Margin"          Value="0,0,5,0"/>
@@ -40,19 +40,19 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4">
+                                CornerRadius="0">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               Margin="{TemplateBinding Padding}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background"  Value="{DynamicResource Theme.Background.1E293B}"/>
-                                <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.0F172A}"/>
-                                <Setter Property="Foreground"  Value="{DynamicResource Theme.Foreground.FFFFFF}"/>
+                                <Setter Property="Background"  Value="{DynamicResource Theme.ToolButton.HoverBackground}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource Theme.Named.BorderBrush}"/>
+                                <Setter Property="Foreground"  Value="{DynamicResource Theme.Named.TextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background"  Value="{DynamicResource Theme.Background.0F172A}"/>
+                                <Setter Property="Background"  Value="{DynamicResource Theme.ToolButton.PressedBackground}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -68,7 +68,7 @@
 
         <!-- ComboBox override for CalcPage (globaalse stiili peal: värvid ja rippmenüü rea mall App.xaml-ist) -->
         <Style x:Key="CbStyle" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Background"      Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background"      Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground"      Value="{DynamicResource Theme.Foreground.1E293B}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -91,7 +91,7 @@
                                         <Border Background="{TemplateBinding Background}"
                                                 BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="4">
+                                                CornerRadius="0">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -101,7 +101,7 @@
                                                            Foreground="{DynamicResource Theme.Foreground.94A3B8}"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center"
-                                                           FontSize="10"/>
+                                                           FontSize="11"/>
                                             </Grid>
                                         </Border>
                                     </ControlTemplate>
@@ -124,7 +124,7 @@
                                     <Border Background="{DynamicResource Theme.Background.FFFFFF}"
                                             BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"
                                             BorderThickness="1"
-                                            CornerRadius="0,0,4,4">
+                                            CornerRadius="0">
                                         <Border.Effect>
                                             <DropShadowEffect Color="#00000020"
                                                 BlurRadius="8" ShadowDepth="2"
@@ -148,7 +148,7 @@
             <Setter Property="ItemContainerStyle">
                 <Setter.Value>
                     <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-                        <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+                        <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
                         <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1E293B}"/>
                         <Setter Property="Padding"    Value="10,6"/>
                         <Setter Property="FontSize"   Value="13"/>
@@ -168,7 +168,7 @@
             <Setter Property="Background"      Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource Theme.BorderBrush.E2E8F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="8"/>
+            <Setter Property="CornerRadius"    Value="0"/>
             <Setter Property="Padding"         Value="14"/>
         </Style>
 
@@ -233,12 +233,12 @@
                     <Button x:Name="BtnCalculate" Visibility="Collapsed" Style="{StaticResource TBtnStyle}"
                             Content="✔ Arvuta" Width="96" Click="BtnCalculate_Click"
                             Background="{DynamicResource Theme.Background.1570C8}" BorderBrush="{DynamicResource Theme.BorderBrush.1264B3}"
-                            Foreground="{DynamicResource Theme.Foreground.FFFFFF}" FontWeight="SemiBold"
+                            Foreground="{DynamicResource Theme.Foreground.FFFFFF}"
                             ToolTip="Arvuta kõik read ümber ja ava lõppkontroll (materjal, paksus, masin, ajad)."/>
                     <Button x:Name="BtnSendToNesting" Style="{StaticResource TBtnStyle}"
                             Content="→  Nesting" Width="102" Click="BtnSendToNesting_Click"
                             Background="{DynamicResource Theme.Background.15803D}" BorderBrush="{DynamicResource Theme.BorderBrush.166534}"
-                            Foreground="{DynamicResource Theme.Foreground.FFFFFF}" FontWeight="SemiBold"/>
+                            Foreground="{DynamicResource Theme.Foreground.FFFFFF}"/>
                     <Border Width="1" Height="20" Background="{DynamicResource Theme.Background.E2E8F0}" Margin="6,0,8,0"/>
                     <Button x:Name="BtnOperations" Style="{StaticResource TBtnStyle}"
                             Content="⚙  Lisatööd" Width="110" Click="BtnOperations_Click"/>
@@ -265,7 +265,7 @@
                 <ComboBox x:Name="CbMaterialTemper" Style="{StaticResource CbStyle}" Width="105" Margin="0,0,6,0"
                           Visibility="Collapsed" ToolTip="Seisund. Kõik seisundid: näitab sulami kõiki saadaolevaid paksusi."
                           SelectionChanged="CbMaterialTemper_SelectionChanged"/>
-                <Border Background="{DynamicResource Theme.Background.EAF3FF}" BorderBrush="{DynamicResource Theme.BorderBrush.7AADEB}" BorderThickness="1" CornerRadius="4"
+                <Border Background="{DynamicResource Theme.Background.EAF3FF}" BorderBrush="{DynamicResource Theme.BorderBrush.7AADEB}" BorderThickness="1" CornerRadius="0"
                         Padding="5,3" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Paksus:" Foreground="{DynamicResource Theme.Foreground.164A86}" FontSize="12" FontWeight="Bold"
@@ -313,22 +313,22 @@
 
                 
 
-                <Border Background="{DynamicResource Theme.Background.FFF3E5}" BorderBrush="{DynamicResource Theme.BorderBrush.EAA86F}" BorderThickness="1" CornerRadius="4"
+                <Border Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="0"
                         Padding="5,3" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Kogus:" Foreground="{DynamicResource Theme.Foreground.9A4D14}" FontSize="12" FontWeight="Bold"
+                        <TextBlock Text="Kogus:" Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="12" FontWeight="Bold"
                                    VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="TxtDefaultQuantity" Width="42" Height="31" Text="1"
-                                 FontSize="13" FontWeight="Bold" BorderBrush="{DynamicResource Theme.BorderBrush.EAA86F}"
+                                 FontSize="13" FontWeight="Bold" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
                                  TextChanged="TxtDefaultQuantity_TextChanged"/>
                     </StackPanel>
                 </Border>
 
                 
 
-                <Border Background="{DynamicResource Theme.Background.EAF4F3}" BorderBrush="{DynamicResource Theme.BorderBrush.82B8AF}" BorderThickness="1" CornerRadius="4" Padding="5,3" Margin="0,0,6,0">
+                <Border Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1" CornerRadius="0" Padding="5,3" Margin="0,0,6,0">
                 <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Komplektid:" Foreground="{DynamicResource Theme.Foreground.176358}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                <TextBlock Text="Komplektid:" Foreground="{DynamicResource Theme.Named.TextBrush}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,7,0"/>
                 <TextBox x:Name="TxtSets" Width="42" Height="33"
                          Text="1" FontSize="13" Margin="0,0,6,0"
                          ToolTip="Komplektide arv. Kogused muutuvad Enteriga või väljalt lahkudes."
@@ -357,7 +357,7 @@
 
             <Border x:Name="CardUnitPrice" Margin="0,0,12,0" Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Text="ÜHIKUHIND" Style="{StaticResource LblStyle}"/>
+                    <TextBlock Text="Ühikuhind" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtUnitPrice" Text="—"
                                Style="{StaticResource ValStyle}"
                                Foreground="{DynamicResource Theme.Foreground.0078D4}"/>
@@ -366,7 +366,7 @@
 
             <Border x:Name="CardTotalPrice" Margin="0,0,12,0" Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Text="KOGUSUMMA" Style="{StaticResource LblStyle}"/>
+                    <TextBlock Text="Kogusumma" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtTotalPrice" Text="—"
                                Style="{StaticResource ValStyle}"
                                Foreground="{DynamicResource Theme.Foreground.16A34A}"/>
@@ -375,7 +375,7 @@
 
             <Border Margin="0,0,12,0" Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Text="MATERJAL" Style="{StaticResource LblStyle}"/>
+                    <TextBlock Text="Materjal" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtMatCost" Text="—"
                                Style="{StaticResource ValStyle}"/>
                 </StackPanel>
@@ -384,7 +384,7 @@
             <Border x:Name="CardMachineTime" Margin="0,0,12,0" Style="{StaticResource CardStyle}" Cursor="Hand"
                     MouseLeftButtonUp="CardTotalTime_Click" ToolTipService.ShowDuration="60000">
                 <StackPanel>
-                    <TextBlock x:Name="LblMachineTime" Text="MASINA AEG" Style="{StaticResource LblStyle}"/>
+                    <TextBlock x:Name="LblMachineTime" Text="Masina aeg" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtCutTime" Text="—"
                                Style="{StaticResource ValStyle}"/>
                 </StackPanel>
@@ -393,19 +393,19 @@
             <Border x:Name="CardTotalTime" Margin="0,0,12,0" Style="{StaticResource CardStyle}" Cursor="Hand"
                     MouseLeftButtonUp="CardTotalTime_Click" ToolTipService.ShowDuration="60000">
                 <StackPanel>
-                    <TextBlock x:Name="LblTotalTime" Text="KOGUAEG" Style="{StaticResource LblStyle}"/>
+                    <TextBlock x:Name="LblTotalTime" Text="Koguaeg" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtTotalTime" Text="—"
                                Style="{StaticResource ValStyle}"
-                               Foreground="{DynamicResource Theme.Foreground.0F766E}"/>
+                               Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Text="KASUTEGUR" Style="{StaticResource LblStyle}"/>
+                    <TextBlock Text="Kasutegur" Style="{StaticResource LblStyle}"/>
                     <TextBlock x:Name="TxtUtilizationSummary" Text="—"
                                Style="{StaticResource ValStyle}"
-                               Foreground="{DynamicResource Theme.Foreground.D97706}"/>
+                               Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                 </StackPanel>
             </Border>
 
@@ -495,8 +495,8 @@
                                             Width="75" MinWidth="75">
                             <DataGridTextColumn.CellStyle>
                                 <Style TargetType="DataGridCell" BasedOn="{StaticResource CalcCellStyle}">
-                                    <Setter Property="Background" Value="{DynamicResource Theme.Background.FFF3E5}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.9A4D14}"/>
+                                    <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.EAA86F}"/>
                                     <Setter Property="BorderThickness" Value="1"/>
@@ -610,7 +610,7 @@
                         <DataGridTemplateColumn Header="Lisatöö" Width="120" MinWidth="120" IsReadOnly="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Border Padding="4,1" CornerRadius="3"
+                                    <Border Padding="4,1" CornerRadius="0"
                                             Visibility="{Binding OpsVisible}"
                                             Background="{DynamicResource Theme.Background.EBF4FF}" ToolTip="{Binding OpsStr}">
                                         <TextBlock Text="{Binding OpsShortStr}"
@@ -635,11 +635,11 @@
 
                         <!-- Rea detail -->
                         <Border x:Name="PricingBreakdownPanel" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-                                BorderThickness="1" CornerRadius="4"
+                                BorderThickness="1" CornerRadius="0"
                                 Padding="10,8" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="VALITUD OSA"
-                                           Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="10"
+                                <TextBlock Text="Valitud osa"
+                                           Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13"
                                            FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -735,12 +735,12 @@
 
                         <!-- 2.7.16 (w2-total-ui, ptk 3): aeg tüki kohta – puhas lõikeaeg (CalcResult.CutTimeMin), masina lisad/tk
                              (JobTimePartShare.MachineExtraMinPerPiece), inimfaktor/tk (HumanMinPerPiece), koguaeg/tk; täidab CalcPage.TotalTime.cs -->
-                        <Border x:Name="PerPieceTimePanel" Background="{DynamicResource Theme.Background.F0FDF4}" BorderBrush="{DynamicResource Theme.BorderBrush.BBF7D0}"
-                                BorderThickness="1" CornerRadius="4"
+                        <Border x:Name="PerPieceTimePanel" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
+                                BorderThickness="1" CornerRadius="0"
                                 Padding="10,8" Margin="0,0,0,12" ToolTipService.ShowDuration="60000">
                             <StackPanel>
-                                <TextBlock x:Name="LblPerPieceTime" Text="AEG TÜKI KOHTA"
-                                           Foreground="{DynamicResource Theme.Foreground.15803D}" FontSize="10"
+                                <TextBlock x:Name="LblPerPieceTime" Text="Aeg tüki kohta"
+                                           Foreground="{DynamicResource Theme.Foreground.15803D}" FontSize="11"
                                            FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -776,7 +776,7 @@
                                                Text="—" Style="{StaticResource BdValStyle}"/>
 
                                     <Border Grid.Row="3" Grid.ColumnSpan="2"
-                                            Background="{DynamicResource Theme.BorderBrush.BBF7D0}" Height="1" Margin="0,2"/>
+                                            Background="{DynamicResource Theme.Named.BorderBrush}" Height="1" Margin="0,2"/>
 
                                     <TextBlock Grid.Row="4" Grid.Column="0"
                                                Text="Koguaeg/tk" Foreground="{DynamicResource Theme.Foreground.1E293B}"
@@ -784,7 +784,7 @@
                                                VerticalAlignment="Center"/>
                                     <TextBlock Grid.Row="4" Grid.Column="1"
                                                x:Name="TxtBreakTotalPiece"
-                                               Text="—" Foreground="{DynamicResource Theme.Foreground.0F766E}"
+                                               Text="—" Foreground="{DynamicResource Theme.Named.TextBrush}"
                                                FontWeight="Bold" FontSize="13"
                                                VerticalAlignment="Center"
                                                HorizontalAlignment="Right"/>
@@ -794,11 +794,11 @@
 
                         <!-- Ajalised parameetrid -->
                         <Border Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-                                BorderThickness="1" CornerRadius="4"
+                                BorderThickness="1" CornerRadius="0"
                                 Padding="10,8" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="LÕIKEPARAMEETRID"
-                                           Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="10"
+                                <TextBlock Text="Lõikeparameetrid"
+                                           Foreground="{DynamicResource Theme.Named.TextBrush}" FontSize="13"
                                            FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -856,11 +856,11 @@
 
                         <!-- Lisatööd -->
                         <Border Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}"
-                                BorderThickness="1" CornerRadius="4"
+                                BorderThickness="1" CornerRadius="0"
                                 Padding="10,8">
                             <StackPanel>
-                                <TextBlock Text="LISATÖÖD"
-                                           Foreground="{DynamicResource Theme.Foreground.C2410C}" FontSize="10"
+                                <TextBlock Text="Lisatööd"
+                                           Foreground="{DynamicResource Theme.Foreground.C2410C}" FontSize="11"
                                            FontWeight="SemiBold" Margin="0,0,0,6"/>
                                 <TextBlock x:Name="TxtOpsDetail"
                                            Text="—" Foreground="{DynamicResource Theme.Foreground.475569}"

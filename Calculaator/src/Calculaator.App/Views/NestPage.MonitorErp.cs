@@ -67,7 +67,7 @@ public partial class NestPage
 
         // Osaline nest: küsitakse nagu XLSX-ekspordil (ühe partiiga töös kattis küsimuse kinnitatud lõppkontroll).
         var partial = jobs.Where(j => j.IsPartial).ToList();
-        bool confirmedByFinalCheck = !SharedState.HasMultipleBatches && FinalCheckGate.ConfirmedForCurrentInput;
+        bool confirmedByFinalCheck = !SharedState.HasMultipleBatches && FinalCheckGate.ConfirmedInWindow;
         if (partial.Count > 0 && !confirmedByFinalCheck)
         {
             var answer = MessageBox.Show(owner, string.Join("\n\n", partial.Select(j => (j.BatchLabel.Length > 0 ? j.BatchLabel + ": " : "") + j.PartialMessage))
@@ -81,11 +81,23 @@ public partial class NestPage
             }
         }
 
+        if (!MonitorDataAccepted(jobs)) return null;
+
         // Tüki hind = lõikamine + lisatööd (nagu Kalkulatsiooni „Tüki hind”); sama id mitmel real → esimene.
         var prices = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var r in rows)
             if (r.UnitPrice > 0) prices.TryAdd(r.Id, r.UnitPrice + r.OpsPrice);
         var warnings = jobs.SelectMany(j => j.Warnings.Select(w => jobs.Count > 1 && j.BatchLabel.Length > 0 ? $"{j.BatchLabel}: {w}" : w)).ToList();
         return new MonitorErpExportData(jobs, prices, warnings);
+    }
+
+    /// <summary>2.7.33: puuduv aeg, kaal, kogus või materjal küsitakse enne faili või pakkumise tegemist (<see cref="MonitorDataGate"/>).</summary>
+    private bool MonitorDataAccepted(IEnumerable<MonitorSheetJob> jobs)
+    {
+        if (MonitorDataGate.Confirm(Window.GetWindow(this), jobs)) return true;
+        TxtStatus.Text = L("Monitori eksport katkestatud: mõnel real puudub aeg, kaal, kogus või materjal.",
+            "Monitor export cancelled: some rows have no time, weight, quantity or material.");
+        SetStatusKind(StatusKind.Warn);
+        return false;
     }
 }

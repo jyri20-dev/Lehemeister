@@ -17,7 +17,7 @@
     </Window.Resources>
 
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="5"
+            BorderThickness="1" CornerRadius="0"
             Margin="14">
         <StackPanel Margin="20">
 

@@ -363,7 +363,7 @@ public partial class NestPage
         var title = new TextBlock { Text = row.Name, FontWeight = FontWeights.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         PartInfoPanel.Children.Add(title);
         var mat = SharedState.Materials.FirstOrDefault(m => m.Key == row.MaterialKey);
-        AddInfoSection(L("DETAIL", "PART"), new (string, string)[]
+        AddInfoSection(L("Detail", "Part"), new (string, string)[]
         {
             (L("Laius × kõrgus", "Width × height"), $"{row.Width:0.##} × {row.Height:0.##} mm"),
             (L("Paksus", "Thickness"), row.Thickness > 0 ? $"{row.Thickness:0.##} mm" : L("puudub", "missing")),
@@ -387,12 +387,12 @@ public partial class NestPage
             timeRows.Insert(2, (L("Tükihind", "Unit price"), $"{row.UnitPrice:0.00} €"));
             timeRows.Add((L("Kokku", "Total"), $"{row.TotalPrice:0.00} €"));
         }
-        AddInfoSection(showPrice ? L("AEG JA HIND", "TIME AND PRICE") : L("AEG", "TIME"), timeRows);
+        AddInfoSection(showPrice ? L("Aeg ja hind", "Time and price") : L("Aeg", "Time"), timeRows);
         // 2.7.32 (kiri p 2.1.8.2): samad väärtused mis Kalkulatsiooni „Hinnajaotus” paneelil (rea viimane tulemus row.LastResult);
         // tundmatu väärtus „—”.
         var res = row.LastResult;
         string Eur(Func<CalcResult, double> pick) => res == null ? "—" : $"{pick(res):0.00} €";
-        AddInfoSection(L("LÕIKEPARAMEETRID", "CUTTING PARAMETERS"), new (string, string)[]
+        AddInfoSection(L("Lõikeparameetrid", "Cutting parameters"), new (string, string)[]
         {
             (L("Lõikekiirus", "Cutting speed"), res is { CutSpeedMmMin: > 0 } ? $"{res.CutSpeedMmMin:0} mm/min" : "—"),
             ("Kerf", res is { KerfMm: > 0 } ? $"{res.KerfMm:0.###} mm" : "—"),
@@ -423,7 +423,7 @@ public partial class NestPage
         breakdown.Add((L("Masina lisad/tk", "Machine extras/pc"), row.MachineExtraMinPerPieceStr == "—" ? "—" : row.MachineExtraMinPerPieceStr + " min"));
         breakdown.Add((L("Inimfaktor/tk", "Human factor/pc"), row.HumanMinPerPieceStr == "—" ? "—" : row.HumanMinPerPieceStr + " min"));
         breakdown.Add((L("Koguaeg/tk", "Total time/pc"), row.TotalMinPerPieceStr == "—" ? "—" : row.TotalMinPerPieceStr + " min"));
-        AddInfoSection(showPrice ? L("HINNAJAOTUS", "PRICE BREAKDOWN") : L("AJAJAOTUS", "TIME BREAKDOWN"), breakdown);
+        AddInfoSection(showPrice ? L("Hinnajaotus", "Price breakdown") : L("Ajajaotus", "Time breakdown"), breakdown);
         AddRotationSection(row);
         AddNestingFlagsSection(row);
     }
@@ -432,7 +432,7 @@ public partial class NestPage
     /// Muutus käivitab automaatse nestingu (<see cref="NestInputProperties"/>).</summary>
     private void AddNestingFlagsSection(CalcRowItem row)
     {
-        PartInfoPanel.Children.Add(new TextBlock { Text = L("NESTINGU VALIKUD", "NESTING OPTIONS"), Style = (Style)Resources["SectionLabelStyle"], Margin = new Thickness(0, 6, 0, 4) });
+        PartInfoPanel.Children.Add(new TextBlock { Text = L("Nestingu valikud", "Nesting options"), Style = (Style)Resources["SectionLabelStyle"], Margin = new Thickness(0, 6, 0, 4) });
         CheckBox Flag(string et, string en, string tipEt, string tipEn, bool value, bool enabled, Action<bool> set)
         {
             var box = new CheckBox { Content = L(et, en), IsChecked = value, IsEnabled = enabled, Margin = new Thickness(0, 2, 0, 2), ToolTip = L(tipEt, tipEn) };
@@ -470,7 +470,7 @@ public partial class NestPage
     /// Tabeli veerg „Nurgad”); nesting arvutab ise uuesti.</summary>
     private void AddRotationSection(CalcRowItem row)
     {
-        PartInfoPanel.Children.Add(new TextBlock { Text = L("PÖÖRAMINE", "ROTATION"), Style = (Style)Resources["SectionLabelStyle"], Margin = new Thickness(0, 6, 0, 4) });
+        PartInfoPanel.Children.Add(new TextBlock { Text = L("Pööramine", "Rotation"), Style = (Style)Resources["SectionLabelStyle"], Margin = new Thickness(0, 6, 0, 4) });
         bool wide = row.Width >= row.Height;
         string horizontal = wide ? "0; 180" : "90; 270", vertical = wide ? "90; 270" : "0; 180";
         var choices = new List<RotationChoice>
@@ -543,7 +543,7 @@ public partial class NestPage
         }
         PartInfoPanel.Children.Add(new Border
         {
-            Child = grid, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1),
+            Child = grid, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(1),
         });
         if (PartInfoPanel.Children[^1] is Border b)
         {
@@ -968,7 +968,7 @@ public partial class NestPage
     private static string CurrentMaterialText()
     {
         var group = SharedState.SelectedMaterialGroup; var mark = SharedState.SelectedMaterialMark; var thickness = SharedState.SelectedThicknessMm;
-        var mat = SharedState.Materials.FirstOrDefault(m => m.GroupLabel == group && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper)
+        var mat = SharedState.ChosenFirst().FirstOrDefault(m => m.GroupLabel == group && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper)
             && thickness is double t && Math.Abs(m.ThicknessMm - t) < 0.001);
         if (mat != null) return MonitorSheetWriter.MaterialSpec(mat, mat.ThicknessMm);
         var row = SharedState.CalcRows.FirstOrDefault(r => r.MaterialKey.Length > 0);

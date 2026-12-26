@@ -9,11 +9,11 @@
         <!-- ── NEST BUTTON ───────────────────────────────── -->
         <Style x:Key="NestBtnStyle" TargetType="{x:Type Button}">
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1F2937}"/>
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.F3F6FA}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.PanelBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Height" Value="30"/>
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
@@ -24,7 +24,7 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                CornerRadius="0" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -50,7 +50,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.1570C8}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.1264B3}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.FFFFFF}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Height" Value="32"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
@@ -65,9 +65,12 @@
         </Style>
 
         <Style x:Key="DangerBtnStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource NestBtnStyle}">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.B91C1C}"/>
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FEF2F2}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.FECACA}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.DangerBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Theme.Named.DangerBgBrush}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="ToolIconBtnStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource NestBtnStyle}">
@@ -78,8 +81,8 @@
         </Style>
 
         <Style x:Key="SectionLabelStyle" TargetType="{x:Type TextBlock}">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.MutedBrush}"/>
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
@@ -98,7 +101,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
         </Style>
 
         <Style x:Key="FieldComboStyle" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -108,7 +111,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
         </Style>
 
         <Style x:Key="StatLabelStyle" TargetType="{x:Type TextBlock}">
@@ -127,8 +130,8 @@
 
         <!-- ── 2.7.32 NESTINGU LOOGIKA (kiri p 3): nupp parema paani ülaosas + hüpikaken kaartidega (NestPage.Loogika.cs) ── -->
         <Style x:Key="NestLogicBtnStyle" TargetType="{x:Type Button}">
-            <Setter Property="Background" Value="{DynamicResource Theme.Named.AccentLightBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Theme.Named.AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.Named.BorderBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8,6"/>
@@ -138,12 +141,12 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource Theme.Named.PanelBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource Theme.NestButton.HoverBackground}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
@@ -158,7 +161,7 @@
         <Style x:Key="NestLogicLinkStyle" TargetType="{x:Type Button}">
             <Setter Property="Foreground" Value="{DynamicResource Theme.AccentTextBrush}"/>
             <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -190,7 +193,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type RadioButton}">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0" Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -218,7 +221,7 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="NestLogicCardTextStyle" TargetType="{x:Type TextBlock}">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Named.MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
@@ -331,7 +334,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type RadioButton}">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="2">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="0" Padding="2">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -509,7 +512,7 @@
 
                     <!-- Suum: ainult Ctrl + hiireratas (välja suumimine peatub, kui leht mahub tervikuna); väärtus nurgas.
                          27.10 disain: klõps märgil sobitab lehe vaatesse (endine nupp „Sobita” lehtede ribal). -->
-                    <Border x:Name="ZoomBadge" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,22,0" Padding="8,2" CornerRadius="3"
+                    <Border x:Name="ZoomBadge" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,22,0" Padding="8,2" CornerRadius="0"
                             Background="{DynamicResource Theme.Background.1A2332}" BorderBrush="{DynamicResource Theme.BorderBrush.2D4A6E}" BorderThickness="1"
                             Cursor="Hand" MouseLeftButtonUp="ZoomBadge_MouseLeftButtonUp"
                             ToolTip="Klõps: sobita vaatesse. Ctrl + hiireratas: suum.">
@@ -517,7 +520,7 @@
                     </Border>
                     <!-- 27.10 disain: lehe kasutus nurga märgil (ei kata detaile). Värv efektiivse kasutuse järgi (jääk lahutatud), punast pole –
                          suure kasutatava jäägiga leht ei ole viga. -->
-                    <Border x:Name="SheetUtilBadge" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,84,0" Padding="8,2" CornerRadius="3"
+                    <Border x:Name="SheetUtilBadge" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,84,0" Padding="8,2" CornerRadius="0"
                             Background="{DynamicResource Theme.Background.1A2332}" BorderBrush="{DynamicResource Theme.BorderBrush.2D4A6E}" BorderThickness="1"
                             Visibility="Collapsed" IsHitTestVisible="True">
                         <StackPanel Orientation="Horizontal">
@@ -528,7 +531,7 @@
                     <!-- Automaatse nestingu olek: all paremal (üleval vasakul kattus see joonlaua numbritega).
                          Jüri 02.11 (töövoog): kui nesting ei ole ajakohane, on märgil põhjus ja nupud „Arvuta uuesti” (F5) ja „Täpsem nesting”
                          (Ctrl+F5) – enne sai ebaõnnestunud arvutuse järel uuesti arvutada ainult kogust muutes (NestPage.Arvutus.cs). -->
-                    <Border x:Name="AutoNestBadge" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,22,12" Padding="8,3" CornerRadius="3"
+                    <Border x:Name="AutoNestBadge" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,22,12" Padding="8,3" CornerRadius="0"
                             Background="{DynamicResource Theme.Background.1A2332}" MaxWidth="460"
                             Visibility="{Binding Visibility, ElementName=TxtAutoNestState}">
                         <StackPanel>
@@ -545,13 +548,13 @@
                     <!-- Selection Info Bar (bottom overlay) -->
                     <Border x:Name="SelInfoBar" VerticalAlignment="Bottom" HorizontalAlignment="Left"
                             Background="{DynamicResource Theme.Background.1A2332}" BorderBrush="{DynamicResource Theme.BorderBrush.2D4A6E}" BorderThickness="1"
-                            CornerRadius="4" Padding="12,6" Margin="16,0,0,12" Visibility="Collapsed">
+                            CornerRadius="0" Padding="12,6" Margin="16,0,0,12" Visibility="Collapsed">
                         <TextBlock x:Name="TxtSelInfo" Foreground="{DynamicResource Theme.Foreground.60B4FF}" FontSize="11.5" FontFamily="Consolas"/>
                     </Border>
 
                     <!-- 27.10 disain: hõljuv vihje detaili kohal (nimi · mõõt · paigutatud/kokku); üks taaskasutatav element, asukoht koodist
                          (NestPage_additions.cs UpdatePartHoverTip), lõuendit hõljumisel ümber ei joonistata. -->
-                    <Border x:Name="PartHoverTip" VerticalAlignment="Top" HorizontalAlignment="Left" Padding="8,3" CornerRadius="3"
+                    <Border x:Name="PartHoverTip" VerticalAlignment="Top" HorizontalAlignment="Left" Padding="8,3" CornerRadius="0"
                             Background="{DynamicResource Theme.Background.1A2332}" BorderBrush="{DynamicResource Theme.BorderBrush.2D4A6E}" BorderThickness="1"
                             IsHitTestVisible="False" Visibility="Collapsed" Panel.ZIndex="10">
                         <TextBlock x:Name="TxtPartHoverTip" Foreground="{DynamicResource Theme.Foreground.CBD5E1}" FontSize="11"/>
@@ -563,7 +566,7 @@
                          (hiir läheb läbi lõuendile); klõpsatav on ainult kaart. Lõuendi muutmine (lohistamine, menüü) on arvutuse ajal keelatud (_isBusy). -->
                     <Grid x:Name="BusyOverlay" Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="50">
                         <Border x:Name="BusyDim" Background="#CC0D1117" IsHitTestVisible="False"/>
-                        <Border x:Name="BusyCard" Width="360" MaxWidth="{Binding ActualWidth, ElementName=CanvasBorder}" Padding="24" CornerRadius="7" Background="{DynamicResource Theme.Background.1A2332}"
+                        <Border x:Name="BusyCard" Width="360" MaxWidth="{Binding ActualWidth, ElementName=CanvasBorder}" Padding="24" CornerRadius="0" Background="{DynamicResource Theme.Background.1A2332}"
                                 BorderBrush="{DynamicResource Theme.BorderBrush.2D4A6E}" BorderThickness="1"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
                             <StackPanel>
@@ -596,7 +599,7 @@
                          CbLayingDirection, CbRotation ja CbTrimMode (NestPage.Loogika.cs) – oma olekut pole. -->
                     <Popup x:Name="NestLogicPopup" PlacementTarget="{Binding ElementName=BtnNestLogic}" Placement="Left" HorizontalOffset="-6"
                            StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                        <Border Width="640" Margin="0,0,12,12" Padding="14,10,8,10" CornerRadius="8"
+                        <Border Width="640" Margin="0,0,12,12" Padding="14,10,8,10" CornerRadius="0"
                                 Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}" BorderThickness="1"
                                 TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}">
                             <Border.Effect>
@@ -612,7 +615,7 @@
                                 <TextBlock Text="Valik muudab samu välju mis vahekaart „Reeglid”. Ladumise suuna või pööramise muutus arvutab nestingu uuesti."
                                            FontSize="11" TextWrapping="Wrap" Margin="0,0,6,10" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
 
-                                <TextBlock Text="DETAILIDE LADUMISE SUUND · JÄÄK JÄÄB · ALGUSE NURK" Style="{StaticResource SectionLabelStyle}"/>
+                                <TextBlock Text="Detailide ladumise suund · jääk jääb · alguse nurk" Style="{StaticResource SectionLabelStyle}"/>
                                 <UniformGrid x:Name="NestLogicDirCards" Columns="4" Margin="0,0,0,6">
                                     <RadioButton GroupName="NestLogicDir" Tag="dir:Auto" Style="{StaticResource NestLogicCardStyle}">
                                         <StackPanel>
@@ -637,7 +640,7 @@
                                     </RadioButton>
                                     <!-- Jüri 28.10: alguse nurk – ei ole suuna valik (Border, mitte RadioButton): 2×2 nupud seavad Reeglite välja CbStartCorner. -->
                                     <Border x:Name="NestLogicCornerCard" Background="{DynamicResource Theme.Named.PanelBrush}" BorderBrush="{DynamicResource Theme.Named.BorderBrush}"
-                                            BorderThickness="1" CornerRadius="6" Padding="8,7" Margin="0,0,6,6">
+                                            BorderThickness="1" CornerRadius="0" Padding="8,7" Margin="0,0,6,6">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,6" LastChildFill="True">
                                                 <UniformGrid x:Name="NestLogicCornerPicks" DockPanel.Dock="Right" Rows="2" Columns="2" VerticalAlignment="Center" Margin="4,0,0,0">
@@ -662,7 +665,7 @@
                                     </Border>
                                 </UniformGrid>
 
-                                <TextBlock Text="PÖÖRAMINE" Style="{StaticResource SectionLabelStyle}"/>
+                                <TextBlock Text="Pööramine" Style="{StaticResource SectionLabelStyle}"/>
                                 <UniformGrid x:Name="NestLogicRotCards" Columns="5" Margin="0,0,0,0">
                                     <RadioButton GroupName="NestLogicRot" Tag="rot:long" Style="{StaticResource NestLogicCardStyle}">
                                         <StackPanel>
@@ -700,12 +703,12 @@
                                         </StackPanel>
                                     </RadioButton>
                                 </UniformGrid>
-                                <TextBlock x:Name="TxtNestLogicRotNote" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,6,4" Visibility="Collapsed"
-                                           Foreground="{DynamicResource Theme.AccentTextBrush}"/>
-                                <TextBlock Text="Detaili oma pööramine (vahekaart „Detail”) jääb kehtima." FontSize="10.5" TextWrapping="Wrap" Margin="0,0,6,10"
+                                <TextBlock x:Name="TxtNestLogicRotNote" FontSize="11" TextWrapping="Wrap" Margin="0,0,6,4" Visibility="Collapsed"
+                                           Foreground="{DynamicResource Theme.Named.TextBrush}"/>
+                                <TextBlock Text="Detaili oma pööramine (vahekaart „Detail”) jääb kehtima." FontSize="11" TextWrapping="Wrap" Margin="0,0,6,10"
                                            Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
 
-                                <TextBlock Text="JÄÄGI ÄRALÕIGE (TRIMOFF)" Style="{StaticResource SectionLabelStyle}"/>
+                                <TextBlock Text="Jäägi äralõige (trimoff)" Style="{StaticResource SectionLabelStyle}"/>
                                 <UniformGrid x:Name="NestLogicTrimCards" Columns="4" Margin="0,0,0,4">
                                     <RadioButton GroupName="NestLogicTrim" Tag="trim:OneCommonCut" Style="{StaticResource NestLogicCardStyle}">
                                         <StackPanel>
@@ -739,11 +742,11 @@
                                 <!-- Legend: hall = kulu, katkendjoon = jääk (samad pintslid mis joonistel). -->
                                 <WrapPanel Margin="0,0,6,0">
                                     <Rectangle Width="16" Height="10" Fill="{StaticResource NlScrapFill}" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBlock Text="Hall – kulu (praak arvestatakse kulu sisse)" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,14,0"
+                                    <TextBlock Text="Hall – kulu (praak arvestatakse kulu sisse)" FontSize="11" VerticalAlignment="Center" Margin="0,0,14,0"
                                                Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                     <Rectangle Width="16" Height="10" Fill="{StaticResource NlRemnantFill}" Stroke="#16A34A" StrokeThickness="1" StrokeDashArray="3,2"
                                                VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                    <TextBlock Text="Katkendjoon – kasutatav jääk" FontSize="10.5" VerticalAlignment="Center"
+                                    <TextBlock Text="Katkendjoon – kasutatav jääk" FontSize="11" VerticalAlignment="Center"
                                                Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                                 </WrapPanel>
                             </StackPanel>
@@ -762,12 +765,12 @@
                                 <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
                                 <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
                                 <Setter Property="BorderThickness" Value="1"/>
-                                <Setter Property="CornerRadius" Value="5"/>
+                                <Setter Property="CornerRadius" Value="0"/>
                                 <Setter Property="Padding" Value="6,4"/>
                                 <Setter Property="Margin" Value="0,0,4,0"/>
                             </Style>
                             <Style x:Key="SummaryLabelStyle" TargetType="{x:Type TextBlock}">
-                                <Setter Property="FontSize" Value="9.5"/>
+                                <Setter Property="FontSize" Value="11"/>
                                 <Setter Property="Foreground" Value="{DynamicResource Theme.Named.MutedBrush}"/>
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                             </Style>
@@ -824,12 +827,12 @@
                             <Image x:Name="ImgNestLogicIcon" Grid.Column="0" Width="38" Height="24" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"
                                    Source="{StaticResource NlImgDirAuto}"/>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Nestingu loogika" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Theme.AccentTextBrush}"/>
-                                <TextBlock x:Name="TxtNestLogicSummary" Text="—" FontSize="10.5" TextWrapping="Wrap" Margin="0,1,0,0"
+                                <TextBlock Text="Nestingu loogika" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Theme.Named.TextBrush}"/>
+                                <TextBlock x:Name="TxtNestLogicSummary" Text="—" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,0"
                                            Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"
-                                       Foreground="{DynamicResource Theme.AccentTextBrush}"/>
+                            <TextBlock Grid.Column="2" Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
+                                       Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                         </Grid>
                     </Button>
                     <!-- Jüri 02.11: „Täpsem nesting” – nähtav, kui paigutus on olemas (UpdatePreciseNestButton). Esimene nesting on vaikimisi kiire (~10 s);
@@ -840,7 +843,7 @@
                             ToolTip="Arvutab paigutuse uuesti täis otsinguga: sinu pööramine ja reeglid, kõik lubatud nurgad, täpsem kontuur.&#x0a;Võib kesta kuni „Arvutusaja” (Reeglid → Täpsem) lõpuni – automaatne kuni 5 min.&#x0a;Praegune paigutus jääb ekraanile; uus asendab selle ainult siis, kui see on vähemalt sama hea. „Kasuta parimat” jätab parima seni leitud.&#x0a;Kiirklahv: Ctrl+F5 või Shift+F5 (F5 arvutab uuesti, Esc peatab).">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE9F5;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"
-                                       Foreground="{DynamicResource Theme.AccentTextBrush}"/>
+                                       Foreground="{DynamicResource Theme.Named.TextBrush}"/>
                             <TextBlock x:Name="TxtPreciseNest" Text="Täpsem nesting" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -856,8 +859,8 @@
                             <Border x:Name="NestingOptionsPanel" Background="Transparent">
                                 <StackPanel Margin="10,10">
                                     <!-- 27.10 disain: viis põhivälja; harvem vajalikud „Täpsem” all (vaikimisi kinni). -->
-                                    <TextBlock Text="REEGLID" Style="{StaticResource SectionLabelStyle}"/>
-                                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,10">
+                                    <TextBlock Text="Reeglid" Style="{StaticResource SectionLabelStyle}"/>
+                                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="10,8" Margin="0,0,0,10">
                                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -947,7 +950,7 @@
                                 </ComboBox>
                             </Grid>
                                             <TextBlock x:Name="TxtGapRecommendation" Text="Tühi vahe: automaatne paksuse järgi. 0 mm ei ole lubatud."
-                                                       Foreground="{DynamicResource Theme.Foreground.52657A}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                                       Foreground="{DynamicResource Theme.Foreground.52657A}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                             <!-- 2.7.32: samad valikud piltidega (Jääk jääb, Pööramine, Jäägi äralõige). -->
                                             <Button x:Name="BtnOpenNestLogic" Content="Ava nestingu loogika…" Style="{StaticResource NestLogicLinkStyle}"
                                                     HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnNestLogic_Click"
@@ -957,9 +960,9 @@
 
                                     <Expander x:Name="RulesAdvancedExpander" IsExpanded="False" Margin="0,0,0,10">
                                         <Expander.Header>
-                                            <TextBlock Text="TÄPSEM" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+                                            <TextBlock Text="Täpsem" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
                                         </Expander.Header>
-                                        <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,6,0,0">
+                                        <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="10,6" Margin="0,6,0,0">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
@@ -1057,8 +1060,8 @@
                                 <StackPanel Margin="12,12">
                                     <!-- Aktiivne leht esimesena (kiri p 2.1.7), kogu töö statistika all. Kiri v2 (Jüri 08.11): sama vorming mis
                                          „Paigutus” (sildid vasakul, väärtused paremal), praak % rõhutatud. -->
-                                    <TextBlock Text="AKTIIVNE LEHT" Style="{StaticResource SectionLabelStyle}"/>
-                                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,12">
+                                    <TextBlock Text="Aktiivne leht" Style="{StaticResource SectionLabelStyle}"/>
+                                    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="10,8" Margin="0,0,0,12">
                                         <Grid x:Name="ActiveSheetGrid">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -1089,14 +1092,14 @@
                                             <TextBlock Grid.Row="6" Text="Praak m²" Style="{StaticResource StatLabelStyle}"/>
                                             <TextBlock Grid.Row="6" Grid.Column="1" x:Name="TxtActScrapArea" Text="—" Style="{StaticResource StatValueStyle}"/>
                                             <TextBlock Grid.Row="7" x:Name="LblActScrapPct" Text="Praak %" Style="{StaticResource StatLabelStyle}" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Theme.Foreground.0F766E}" ToolTipService.ShowDuration="60000"/>
+                                                       Foreground="{DynamicResource Theme.Named.TextBrush}" ToolTipService.ShowDuration="60000"/>
                                             <TextBlock Grid.Row="7" Grid.Column="1" x:Name="TxtActScrapPct" Text="—" Style="{StaticResource StatValueStyle}"
-                                                       Foreground="{DynamicResource Theme.Foreground.0F766E}" ToolTipService.ShowDuration="60000"/>
+                                                       Foreground="{DynamicResource Theme.Named.TextBrush}" ToolTipService.ShowDuration="60000"/>
                                         </Grid>
                                     </Border>
                                     <!-- Jüri 10.11 (jäägiladu): aktiivse lehe jääk lattu; laojääke kasutava paigutuse jäägid kasutatuks. -->
                                     <TextBlock x:Name="TxtActStockRemnant" TextWrapping="Wrap" Margin="0,-6,0,6" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Theme.Foreground.0F766E}" Visibility="Collapsed"/>
+                                               Foreground="{DynamicResource Theme.Named.TextBrush}" Visibility="Collapsed"/>
                                     <WrapPanel Margin="0,-4,0,12">
                                         <Button x:Name="BtnSaveRemnant" Style="{StaticResource NestBtnStyle}" Height="24" Padding="8,0" Margin="0,0,6,0"
                                                 Content="Salvesta jääk lattu" Click="BtnSaveRemnant_Click" IsEnabled="False"/>
@@ -1106,24 +1109,24 @@
                                     </WrapPanel>
                                     <TextBlock x:Name="TxtRequiredCutSize" TextWrapping="Wrap" Margin="0,-6,0,12" FontSize="11" Visibility="Collapsed"/>
                             <!-- Kiri v2 (Jüri 08.11): kasutuse asemel kogu töö praak % (Σ praak / Σ kulu); riba = praagi osa kulust. -->
-                            <Border Background="{DynamicResource Theme.Background.111827}" CornerRadius="6" Padding="14,12" Margin="0,0,0,10"
+                            <Border Background="{DynamicResource Theme.Background.111827}" CornerRadius="0" Padding="14,12" Margin="0,0,0,10"
                                     ToolTip="Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on lehe kaal.">
                                 <StackPanel>
-                                    <TextBlock Text="PRAAK / SCRAP" Foreground="{DynamicResource Theme.Foreground.8B949E}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Praak / scrap" Foreground="{DynamicResource Theme.Foreground.8B949E}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="TxtStatScrapTotal" Text="—" Foreground="{DynamicResource Theme.Foreground.34D399}"
                                                    FontSize="22" FontWeight="Bold" VerticalAlignment="Bottom"/>
                                         <TextBlock Text="" Foreground="{DynamicResource Theme.Foreground.8B949E}" FontSize="12" VerticalAlignment="Bottom" Margin="2,0,0,4"/>
                                     </StackPanel>
-                                    <Border Background="{DynamicResource Theme.Background.1F2937}" CornerRadius="2" Height="6" Margin="0,6,0,0">
-                                        <Border x:Name="ScrapBar" Background="{DynamicResource Theme.Background.34D399}" CornerRadius="2"
+                                    <Border Background="{DynamicResource Theme.Background.1F2937}" CornerRadius="0" Height="6" Margin="0,6,0,0">
+                                        <Border x:Name="ScrapBar" Background="{DynamicResource Theme.Background.34D399}" CornerRadius="0"
                                                 HorizontalAlignment="Left" Width="0"/>
                                     </Border>
                                 </StackPanel>
                             </Border>
                             <!-- Kiri v2 (Jüri 08.11): „Statistika” → „Paigutus”; kulu, jääk ja praak m² siin (endine topelt tekstiplokk all eemaldatud). -->
-                            <TextBlock Text="PAIGUTUS" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,12">
+                            <TextBlock Text="Paigutus" Style="{StaticResource SectionLabelStyle}"/>
+                            <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="10,8" Margin="0,0,0,12">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1176,9 +1179,9 @@
                                     <TextBlock Grid.Row="9" x:Name="LblStatHumanFactor" Text="Inimfaktor" Style="{StaticResource StatLabelStyle}" ToolTipService.ShowDuration="60000"/>
                                     <TextBlock Grid.Row="9" Grid.Column="1" x:Name="TxtStatHumanFactor" Text="—" Style="{StaticResource StatValueStyle}" ToolTipService.ShowDuration="60000"/>
                                     <TextBlock Grid.Row="10" x:Name="LblStatTotalTime" Text="Koguaeg" Style="{StaticResource StatLabelStyle}" Height="22" Visibility="Collapsed"
-                                               FontWeight="SemiBold" Foreground="{DynamicResource Theme.Foreground.0F766E}" ToolTipService.ShowDuration="60000"/>
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Theme.Named.TextBrush}" ToolTipService.ShowDuration="60000"/>
                                     <TextBlock Grid.Row="10" Grid.Column="1" x:Name="TxtStatTotalTime" Text="—" Style="{StaticResource StatValueStyle}" Height="22" Visibility="Collapsed"
-                                               Foreground="{DynamicResource Theme.Foreground.0F766E}" ToolTipService.ShowDuration="60000"/>
+                                               Foreground="{DynamicResource Theme.Named.TextBrush}" ToolTipService.ShowDuration="60000"/>
                                 </Grid>
                             </Border>
                                 </StackPanel>
@@ -1191,11 +1194,11 @@
 
             <!-- ── BOTTOM: lehtede nimekiri (kiri p 2.1.6) ja eelvaated noolte kõrval ───── -->
             <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="10,8,10,8" LastChildFill="True">
-                <Border DockPanel.Dock="Left" Width="330" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,10,0">
+                <Border DockPanel.Dock="Left" Width="330" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="8,6" Margin="0,0,10,0">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,6">
                             <!-- 27.10 disain: laoformaatide nimekiri (mitte paigutused); „Sobita” on nüüd suumimärgi klõps lõuendil. -->
-                            <TextBlock Text="LEHE FORMAADID" Style="{StaticResource SectionLabelStyle}" Margin="0,4,10,0"/>
+                            <TextBlock Text="Lehe formaadid" Style="{StaticResource SectionLabelStyle}" Margin="0,4,10,0"/>
                             <Button x:Name="BtnSheetNew" Style="{StaticResource ToolIconBtnStyle}" Content="&#xE710;" ToolTip="Uus leht" Click="BtnSheetNew_Click"/>
                             <Button x:Name="BtnSheetEdit" Style="{StaticResource ToolIconBtnStyle}" Content="&#xE70F;" ToolTip="Muuda valitud lehe mõõtu" Click="BtnSheetEdit_Click"/>
                             <Button x:Name="BtnSheetDelete" Style="{StaticResource ToolIconBtnStyle}" Content="&#xE711;" ToolTip="Kustuta valitud leht" Click="BtnSheetDelete_Click"/>
@@ -1264,10 +1267,10 @@
                     </DockPanel>
                 </Border>
 
-                <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="5" Padding="6">
+                <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}" BorderThickness="1" CornerRadius="0" Padding="6">
                     <DockPanel>
                         <!-- 27.10 disain: tulemuskaartide pealkiri (eristab paigutused vasakul olevatest lehe formaatidest). -->
-                        <TextBlock DockPanel.Dock="Top" Text="PAIGUTUSED" Style="{StaticResource SectionLabelStyle}" Margin="2,0,0,4"/>
+                        <TextBlock DockPanel.Dock="Top" Text="Paigutused" Style="{StaticResource SectionLabelStyle}" Margin="2,0,0,4"/>
                         <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,6,0">
                             <Button x:Name="BtnPrevSheet" Style="{StaticResource ToolIconBtnStyle}" Content="◀" FontFamily="Segoe UI" ToolTip="Eelmine paigutus" Click="BtnPrevSheet_Click"/>
                             <TextBlock x:Name="TxtSheetNav" Text="0 / 0" Foreground="{DynamicResource Theme.Foreground.374151}" FontSize="11"
@@ -1307,7 +1310,7 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border x:Name="SheetCard" Width="270" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.D9E3F0}" BorderThickness="1" CornerRadius="5" Padding="8">
+                                        <Border x:Name="SheetCard" Width="270" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.D9E3F0}" BorderThickness="1" CornerRadius="0" Padding="8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="0"/><ColumnDefinition Width="92"/>
@@ -1315,7 +1318,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox Grid.Column="0" IsChecked="{Binding Rebuild, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,3,0,0" Visibility="Collapsed"
                                                           ToolTip="Vali see leht uuesti paigutamiseks"/>
-                                                <Border Grid.Column="1" Width="84" Height="56" Background="{DynamicResource Theme.Background.0F172A}" BorderBrush="{DynamicResource Theme.BorderBrush.1E3A5F}" BorderThickness="1" CornerRadius="3" Padding="4">
+                                                <Border Grid.Column="1" Width="84" Height="56" Background="{DynamicResource Theme.Background.0F172A}" BorderBrush="{DynamicResource Theme.BorderBrush.1E3A5F}" BorderThickness="1" CornerRadius="0" Padding="4">
                                                     <Image Source="{Binding PreviewImage}" Stretch="Uniform" SnapsToDevicePixels="True"/>
                                                 </Border>
                                                 <StackPanel Grid.Column="2" Margin="6,0,0,0">
@@ -1336,13 +1339,13 @@
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                    <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="10.5" Margin="0,2,0,0"/>
+                                                    <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" Margin="0,2,0,0"/>
                                                     
-                                                    <TextBlock Visibility="Collapsed" Text="{Binding AreaText}" Foreground="{DynamicResource Theme.Foreground.334155}" FontSize="10.5" Margin="0,1,0,0"/>
-                                                    <TextBlock Text="{Binding RemnantText}" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="10.5" Margin="0,1,0,0"
+                                                    <TextBlock Visibility="Collapsed" Text="{Binding AreaText}" Foreground="{DynamicResource Theme.Foreground.334155}" FontSize="11" Margin="0,1,0,0"/>
+                                                    <TextBlock Text="{Binding RemnantText}" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" Margin="0,1,0,0"
                                                                TextTrimming="CharacterEllipsis" ToolTip="{Binding RemnantText}"/>
-                                                    <Border Background="{DynamicResource Theme.Background.E5EDF7}" CornerRadius="2" Height="5" Margin="0,6,0,0">
-                                                        <Border CornerRadius="2" Width="{Binding UtilBarWidth}" HorizontalAlignment="Left">
+                                                    <Border Background="{DynamicResource Theme.Background.E5EDF7}" CornerRadius="0" Height="5" Margin="0,6,0,0">
+                                                        <Border CornerRadius="0" Width="{Binding UtilBarWidth}" HorizontalAlignment="Left">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
                                                                     <Setter Property="Background" Value="{DynamicResource Theme.Foreground.475569}"/>

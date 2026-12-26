@@ -125,14 +125,16 @@ Friend Module SolidFoldRegression
                     Dim report As New BentSolidReport
                     Dim solidFile = Path.Combine(folder, "pooled.step")
                     BentSolidStep.Write(solidFile, "pooled", contour, holes, marks, 1.5, report)
-                    Dim model = SheetMetalModel.Load(solidFile)
-                    model.Corners = report
+                    Dim model = SheetMetalModel.Load(solidFile, report)
                     Dim reason As String = Nothing
                     Dim profile = Unfolder.TryProfile(model, reason)
                     If profile Is Nothing Then Throw New Exception("Joonise pooled: " & reason)
-                    Dim turned = profile.IsTurned <> SheetSkins.SkinIsDrawingBottom(model)
-                    Dim tableUp = profile.Flanges.Take(3).Where(Function(flange) flange.Up).Count(), drawnUp = up.Where(Function(item) item <> turned).Count()
-                    If tableUp <> drawnUp Then Throw New Exception("Joonise pooled: painded " & String.Join(" ", spots) & ", suunad " & String.Join(" ", up) & ": tabelis on üles " & tableUp & ", 3D-s " & drawnUp & ".")
+                    ' 1.43.0: tabel on sama pidi kui joonis ja lahtilaotus ei ole peegelpildis.
+                    If profile.IsTurned <> SheetSkins.SkinIsDrawingBottom(model) Then Throw New Exception("Joonise pooled: tabel on joonisega võrreldes pööratud.")
+                    Dim found = profile.Flanges.Take(3).Select(Function(flange) flange.Up).ToArray()
+                    If Not found.SequenceEqual(up) AndAlso Not found.SequenceEqual(Enumerable.Reverse(up)) Then Throw New Exception("Joonise pooled: painded " & String.Join(" ", spots) & ", joonisel " & String.Join(" ", up) & ", tabelis " & String.Join(" ", found) & ".")
+                    Dim flat = Unfolder.Unfold(model, Unfolder.KFactorAllowance(1.5, 0.44))
+                    If SheetSkins.DrawingSide(model) <> 1 OrElse Not flat.BendLines.Select(Function(line) line.Up).OrderBy(Function(item) item).SequenceEqual(up.OrderBy(Function(item) item)) Then Throw New Exception("Joonise pooled: lahtilaotus on joonise alumiselt poolelt.")
                 Next
             Next
         Next

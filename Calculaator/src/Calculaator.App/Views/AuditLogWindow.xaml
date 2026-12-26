@@ -28,7 +28,7 @@
                         </StackPanel>
                     </StackPanel>
                     <Border Grid.Column="1" Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}" BorderThickness="1"
-                            CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                            CornerRadius="0" Padding="10,5" VerticalAlignment="Center">
                         <TextBlock Text="ℹ  TruTops Calculate stiilis kalkulatsiooni logi" Foreground="{DynamicResource Theme.Foreground.C2410C}" FontSize="11"/>
                     </Border>
                 </Grid>
@@ -64,11 +64,11 @@
                     <TextBlock x:Name="TxtSummary" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12.5" VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Content="  Sulge  " Height="36" Padding="20,0"
                             Background="{DynamicResource Theme.Background.1570C8}" Foreground="{DynamicResource Theme.Foreground.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.1264B3}" BorderThickness="1"
-                            FontSize="13" FontWeight="SemiBold" Cursor="Hand" Click="BtnClose_Click">
+                            FontSize="13" Cursor="Hand" Click="BtnClose_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0"
                                         Padding="{TemplateBinding Padding}">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>

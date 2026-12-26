@@ -103,7 +103,13 @@ public partial class QuoteHistoryPage : Page
             JobMin = job?.TotalMin,
             TimeBreakdownJson = job == null ? "" : QuoteTimeBreakdown.From(job).ToJson(),
             CutTimeModel = machine == null ? "" : CutTimeProfile.ProfileOf(machine, SharedState.Settings),
-            Rows = SharedState.CalcRows.Select(r => RowRecord(r)).ToList()
+            Rows = SharedState.CalcRows.Select(r =>
+            {
+                var rec = RowRecord(r);
+                rec.CutGas = string.IsNullOrEmpty(SharedState.SelectedCutGas) ? null : SharedState.SelectedCutGas;   // 2.7.33: gaas ja töökava muudavad hinda
+                rec.WorkPlanName = string.IsNullOrEmpty(SharedState.SelectedWorkPlanName) ? null : SharedState.SelectedWorkPlanName;
+                return rec;
+            }).ToList()
         };
     }
 
@@ -135,10 +141,11 @@ public partial class QuoteHistoryPage : Page
         TotalPrice = r.TotalPrice,
         CutTimeMin = r.CutTimeMin,
         WeightKg = r.WeightKg,
+        Part = QuotePart.Pack(MainWindow.CaptureRows(new[] { r })[0]),
     };
 
     /// <summary>Pakkumise rida → Kalkulatsiooni rida (hind ja aeg arvutatakse avamisel praeguste seadetega ümber).</summary>
-    internal static CalcRowItem CalcRowFromQuote(QuoteRowRecord row) => new()
+    internal static CalcRowItem CalcRowFromQuote(QuoteRowRecord row) => QuotePart.Unpack(row.Part) is { } part ? MainWindow.RowFromProject(part) : new()
     {
         Name        = row.Name,
         Width       = row.Width,
@@ -153,6 +160,24 @@ public partial class QuoteHistoryPage : Page
         CutTimeMin  = row.CutTimeMin,
         WeightKg    = row.WeightKg,
     };
+
+    /// <summary>Mida pakkumise read ei sisalda: vanal pakkumisel ei ole avade arvu ega kontuure, väga suure detaili kontuure ei salvestata.</summary>
+    private static string MissingPartsNote(QuoteRecord quote)
+    {
+        int unknown = 0, shapeless = 0;
+        foreach (var row in quote.Rows)
+        {
+            if (QuotePart.Unpack(row.Part) is not { } part) unknown++;
+            else if (part.Outlines.Count == 0 && part.PierceCount > 1) shapeless++;
+        }
+        string note = "";
+        if (unknown > 0)
+            note += $"\n\nPakkumine on salvestatud varasema versiooniga: {unknown} detailil puuduvad avade arv ja kontuurid. Aeg ja hind arvutatakse nüüd ilma avadeta ja võivad tulla väiksemad"
+                + (quote.TotalEur > 0 ? $" kui pakkumises ({quote.TotalEurStr})" : "") + ". Uue pakkumise jaoks impordi nende joonised uuesti.";
+        if (shapeless > 0)
+            note += $"\n\n{shapeless} detaili kontuurid olid pakkumise jaoks liiga suured: aeg ja hind tulevad lõikepikkusest ja avade arvust, aga lehel on ristkülik. Lõikefaili jaoks impordi nende joonised uuesti.";
+        return note;
+    }
 
     private void BtnDelete_Click(object s, RoutedEventArgs e)
     {
@@ -254,7 +279,9 @@ public partial class QuoteHistoryPage : Page
             int rowCount = _selected.Rows.Count;
             try
             {
+                SharedState.SelectedClientName = _selected.ClientName ?? string.Empty;
                 string problems = batchOwner.RestoreQuoteBatches(groups);
+                problems = (problems + MissingPartsNote(_selected)).TrimStart();
                 MessageBox.Show($"{rowCount} detaili laetud kalkulatsiooni {groups.Count} partiina (masin, materjal ja paksus taastatud). Kõik partiid nestitakse.\n{problems}".TrimEnd(),
                     "Laetud", MessageBoxButton.OK, problems.Length > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
             }
@@ -270,27 +297,30 @@ public partial class QuoteHistoryPage : Page
         // Pakkumisel on salvestatud MachineId ja MaterialKey — sünkroniseeri SharedState.
         if (!string.IsNullOrWhiteSpace(_selected.MachineId))
             SharedState.SelectedMachineId = _selected.MachineId;
-
-        // Tuvasta materjali grupp + mark esimesest reast
-        var firstMaterialKey = _selected.Rows.FirstOrDefault()?.MaterialKey;
-        if (!string.IsNullOrWhiteSpace(firstMaterialKey))
+        SharedState.SelectedClientName = _selected.ClientName ?? string.Empty;   // 2.7.33: muidu läheks uus pakkumine eelmise töö kliendile
+        if (_selected.Rows[0].Part != null)
         {
-            var mat = SharedState.Materials
-                .FirstOrDefault(m => m.Key == firstMaterialKey);
-            if (mat != null)
-            {
-                SharedState.SelectedMaterialGroup = mat.GroupLabel ?? string.Empty;
-                SharedState.SelectedMaterialMark  = mat.Mark ?? string.Empty;
-                SharedState.SelectedThicknessMm   = mat.ThicknessMm > 0 ? mat.ThicknessMm : null;
-            }
+            SharedState.SelectedCutGas = _selected.Rows[0].CutGas ?? string.Empty;
+            SharedState.SelectedWorkPlanName = SharedState.WorkPlans.FirstOrDefault(p => string.Equals(p.Name, _selected.Rows[0].WorkPlanName, StringComparison.OrdinalIgnoreCase))?.Name ?? string.Empty;
+        }
+
+        // Tuvasta materjal esimesest reast: rühm, kuvanimi, seisund, kile ja täpne laokirje koos.
+        var firstMaterialKey = _selected.Rows.FirstOrDefault()?.MaterialKey;
+        var mat = string.IsNullOrWhiteSpace(firstMaterialKey) ? null : SharedState.Materials.FirstOrDefault(m => m.Key == firstMaterialKey);
+        if (mat != null)
+        {
+            SharedState.ChooseMaterial(mat);
+            SharedState.SelectedThicknessMm = mat.ThicknessMm > 0 ? mat.ThicknessMm : null;
         }
 
         // Teavita CalcPage-t et see sünkroniseeriks UI (masin, materjal)
         if (Application.Current.MainWindow is MainWindow mw)
             mw.NavigateToCalcAndSync();
 
+        string missing = MissingPartsNote(_selected);
         MessageBox.Show(
-            $"{_selected.Rows.Count} detaili laetud kalkulatsiooni. Masin ja materjal taastatud.",
-            "Laetud", MessageBoxButton.OK, MessageBoxImage.Information);
+            $"{_selected.Rows.Count} detaili laetud kalkulatsiooni. " + (mat != null ? "Masin ja materjal taastatud."
+                : "Pakkumise materjali ei ole enam materjalide tabelis: vali materjal ise.") + missing,
+            "Laetud", MessageBoxButton.OK, mat != null && missing.Length == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 }

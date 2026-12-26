@@ -102,6 +102,16 @@ namespace FinestSteelCalculator.App.Wpf.Views
 
         private void CbClient_LostFocus(object s, RoutedEventArgs e) => _ = CommitClientTextAsync();
 
+        /// <summary>Pooleli kirjutatud klient või tabeli lahter kehtima (MainWindow.CommitFocusedField); false = väli ei ole siit.</summary>
+        internal bool CommitFocusedField(FrameworkElement field)
+        {
+            if (ReferenceEquals(field, CbClient) || CbClient.IsAncestorOf(field)) { _ = CommitClientTextAsync(); return true; }
+            if (!PartsGrid.IsAncestorOf(field)) return false;
+            PartsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            PartsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            return true;
+        }
+
         private void CbClient_KeyDown(object s, System.Windows.Input.KeyEventArgs e)
         {
             if (e.Key == System.Windows.Input.Key.Enter) _ = CommitClientTextAsync();
@@ -429,7 +439,10 @@ namespace FinestSteelCalculator.App.Wpf.Views
             // 2.7.28: uus mark = paksus tuleb uuesti valida (5 mm teras ja 5 mm alumiinium on eri hind ja kaal). Nullitakse ainult siis, kui valitud mark
             // erineb SharedState'ist; ComboBoxi ItemsSource'i asendamise vahepealne null-valik ei ole kasutaja valik.
             if (CbMaterialMark.SelectedItem is string newMark && !string.Equals(newMark, SharedState.SelectedMaterialMark, StringComparison.OrdinalIgnoreCase))
+            {
                 ClearThicknessSelection();
+                SharedState.SelectedMaterialKey = string.Empty;   // teine mark: varem valitud täpne laokirje enam ei kehti
+            }
             PopulateTemperCombo();
             PopulateThicknessCombo();
             RefreshAvailableSheetSizes();
@@ -538,7 +551,7 @@ namespace FinestSteelCalculator.App.Wpf.Views
 
             if (grp != null && !grp.StartsWith('—') && mark != null && !mark.StartsWith('—'))
             {
-                var exact = SharedState.Materials.OrderBy(m => m.Mark.Contains("kliendi", StringComparison.OrdinalIgnoreCase) ? 1 : 0).ThenBy(m => m.Mark.Length).FirstOrDefault(m =>
+                var exact = SharedState.ChosenFirst().FirstOrDefault(m =>
                     m.GroupLabel == grp && MaterialSelection.MatchesDisplay(m, mark, SharedState.SelectedMaterialTemper) &&
                     Math.Abs(m.ThicknessMm - desiredThickness) < 0.001);
                 if (exact != null) return exact;
@@ -1510,6 +1523,10 @@ namespace FinestSteelCalculator.App.Wpf.Views
             // 2.7.16: lõppkontrolli aken (H5) kattis selle – kinnitatud sõrmejälje korral eraldi ei küsita.
             if (!FinalCheckGate.ConfirmedForCurrentInput && !ConfirmLttCoverage(machine, _rows))
                 return;
+            // 2.7.33: puuduv aeg, kaal, kogus või materjal küsitakse enne faili, mitte alles hoiatusena pärast.
+            if (!MonitorDataGate.Confirm(Window.GetWindow(this) ?? HostWindow, MonitorSheetWriter.DataErrors(
+                    _rows.Select(r => MonitorPartLine.From(r.ToPart(), r.Quantity)), SharedState.Materials, machine.MonitorCodeOrDefault)))
+                return;
 
             var dlg = new SaveFileDialog
             {
@@ -1829,13 +1846,15 @@ namespace FinestSteelCalculator.App.Wpf.Views
             if (DetailsColumn != null) DetailsColumn.Width = new GridLength(e.NewSize.Width < 1100 ? 230 : 300);
         }
 
+        /// <summary>Materjalitabel muutus (tihedus): avatud töö kaal ja hind uuesti.</summary>
+        internal void RecalcForNewMaterials() => RecalcAll();
+
         private void RecalcAll()
         {
             foreach (var row in _rows) RecalcRow(row);
             if (CbMaterialVariant != null && TryGetSelectedThickness(out var selectedThickness))
             {
-                var stock = SharedState.Materials.OrderBy(m => m.Mark.Contains("kliendi", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
-                    .ThenBy(m => m.Mark.Length).FirstOrDefault(m => m.GroupLabel == CbMaterialGroup.SelectedItem as string
+                var stock = SharedState.ChosenFirst().FirstOrDefault(m => m.GroupLabel == CbMaterialGroup.SelectedItem as string
                     && MaterialSelection.MatchesDisplay(m, CbMaterialMark.SelectedItem as string, SharedState.SelectedMaterialTemper)
                     && Math.Abs(m.ThicknessMm - selectedThickness) < 0.001);
                 CbMaterialVariant.ToolTip = stock == null ? "Valitud kombinatsiooniga materjal puudub."

@@ -9,8 +9,8 @@
          (ptk 6.2), masina kaupa lõikeaja profiil 2.7.16 / 2.7.15, üldise lõikeaja allika pakkumine. Konstruktor ei loe faile. -->
     <Window.Resources>
         <Style x:Key="Head" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,14,0,8"/>
         </Style>
@@ -25,7 +25,7 @@
         </Style>
     </Window.Resources>
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="8" Margin="14">
+            BorderThickness="1" CornerRadius="0" Margin="14">
         <DockPanel Margin="18">
             <StackPanel DockPanel.Dock="Top">
                 <TextBlock Text="Konfiguratsiooni uuendus" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
@@ -49,7 +49,7 @@
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,6,0">
-                    <TextBlock Text="LÕIKEAJA PROFIIL MASINA KAUPA" Style="{StaticResource Head}"/>
+                    <TextBlock Text="Lõikeaja profiil masina kaupa" Style="{StaticResource Head}"/>
                     <TextBlock Text="2.7.16 = masina enda programmeerimissüsteemi aeg (BySoft, TruTops Boost, TruTops V09). 2.7.15 = TruTops Calculate ühilduv: ajad täpselt nagu 2.7.15-s. Valikut saab hiljem muuta Seadetes."
                                Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Grid x:Name="ProfileGrid">
@@ -61,7 +61,7 @@
                     </Grid>
 
                     <Border x:Name="CutTimeSourcePanel" Visibility="Collapsed" Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}"
-                            BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,12,0,0">
+                            BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,12,0,0">
                         <StackPanel>
                             <TextBlock Text="Üldine lõikeaja allikas kirjutab masinate järjekorra üle – 2.7.16 mudelid ei rakendu" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Theme.Foreground.92400E}" TextWrapping="Wrap"/>
@@ -74,7 +74,7 @@
                     <!-- Mõõdetud suhted (integraatori laine 1 kontroll I8, lõppülevaatus 30.09.2026): programmi puhas lõikeaeg uus / 2.7.15,
                          mediaan; Star 12 ja Fiiber Jüri BySofti valim, Disc ja Laser 1 Jüri TRUMPFi valim, Gaas ainult LST-korpus 2002–13.
                          Sama tabel on MUUDATUSTE_LOGI 2.7.16 p 2. -->
-                    <TextBlock Text="MÕJU MONITORI AEGADELE (MÕÕDETUD)" Style="{StaticResource Head}"/>
+                    <TextBlock Text="Mõju Monitori aegadele (mõõdetud)" Style="{StaticResource Head}"/>
                     <Grid x:Name="ImpactTable">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" MinWidth="110" MaxWidth="200"/>
@@ -112,9 +112,9 @@
                     <TextBlock Text="Monitor arvutab hinna aegadest, seega muutub Monitori hind samas suhtes. Arvud on mõõdetud Jüri valimil ja LST/BySofti korpusel (30.09.2026); täpsemalt LOE_MIND ja MUUDATUSTE_LOGI."
                                Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
-                    <TextBlock Text="MUUDATUSED FAILI JA MASINA KAUPA" Style="{StaticResource Head}"/>
+                    <TextBlock Text="Muudatused faili ja masina kaupa" Style="{StaticResource Head}"/>
                     <TextBlock x:Name="TxtWarnings" Foreground="{DynamicResource Theme.Foreground.B45309}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
-                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5" MinHeight="120" MaxHeight="320">
+                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="0" MinHeight="120" MaxHeight="320">
                         <TreeView x:Name="ChangeTree" BorderThickness="0" Background="{DynamicResource Theme.Background.FFFFFF}"/>
                     </Border>
                 </StackPanel>

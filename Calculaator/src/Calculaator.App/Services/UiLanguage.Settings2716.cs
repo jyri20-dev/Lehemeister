@@ -15,7 +15,7 @@ public static partial class UiLanguage
         ["Automaatse aja kannatus (s)"] = "Automatic time patience (s)",
         ["nest_patience_s: materjaligrupi nesting lõpeb, kui nii mitu sekundit paremat paigutust ei leita (0–600; 0 = väljas, vaikimisi 10)."] =
             "nest_patience_s: a material group's nesting ends after this many seconds without a better layout (0–600; 0 = off, default 10).",
-        ["LÕIKEAJA ALLIKAS JA INIMFAKTOR"] = "CUTTING TIME SOURCE AND HUMAN FACTOR",
+        ["Lõikeaja allikas ja inimfaktor"] = "Cutting time source and human factor",
         ["Lõikeaja allikas, masinate järjekord, lõikeaja profiil 2.7.16 / 2.7.15, TRUMPFi ja BySofti parameetrid, inimfaktor ja lõppkontroll on vahekaardil „Lõikeaeg ja inimfaktor”."] =
             "The cutting time source, machine order, cutting time profile 2.7.16 / 2.7.15, TRUMPF and BySoft parameters, human factor and final check are on the „Cutting time and human factor” tab.",
 
@@ -43,7 +43,7 @@ public static partial class UiLanguage
         ["Taasta tarnitud"] = "Restore shipped",
         ["Kirjutab masina LTT mudeli, klassireegli, tabeli allika, boost-parameetrid, variandi reeglid ja järjekorra tarnitud vaikefailist (ConfigDefaults) üle."] =
             "Overwrites the machine's LTT model, class rule, table source, boost parameters, variant rules and order from the shipped default file (ConfigDefaults).",
-        ["MADAL TÄPSUS"] = "LOW ACCURACY",
+        ["Madal täpsus"] = "Low accuracy",
         ["Madala täpsuse lävi % (low_accuracy_mdape_pct, 1–200)"] = "Low accuracy threshold % (low_accuracy_mdape_pct, 1–200)",
         ["Kalibreeringu või PAR-kihi kontrollvalimi mediaanviga üle selle → aeg on märgitud „madal täpsus”. 25 = 2.7.15."] =
             "A calibration or PAR layer whose hold-out median error is above this → the time is marked „low accuracy”. 25 = 2.7.15.",
@@ -56,7 +56,7 @@ public static partial class UiLanguage
 
         // Plokk 3
         ["3. TRUMPF LTT ja boost-mudel (machines.json, masina kaupa)"] = "3. TRUMPF LTT and boost model (machines.json, per machine)",
-        ["LTT SEOS"] = "LTT LINK",
+        ["LTT seos"] = "LTT link",
         ["LTT grupp (ltt_group)"] = "LTT group (ltt_group)",
         ["TruTopsi LTT masinagrupp (TC30, TC41, TC44, TC16); tühi = LTT aega ei arvutata."] = "TruTops LTT machine group (TC30, TC41, TC44, TC16); empty = no LTT time.",
         ["LTT võimsus W (ltt_power_w)"] = "LTT power W (ltt_power_w)",
@@ -66,7 +66,7 @@ public static partial class UiLanguage
         ["Objektiiv toll (ltt_lens)"] = "Lens inch (ltt_lens)",
         ["Eelistatud objektiiv tollides (1–20) duplikaatridade valikul; tühi = grupi sagedasim."] = "Preferred lens in inches (1–20) when choosing among duplicate rows; empty = the group's most common.",
         ["LTT lubatud (ltt_enabled)"] = "LTT enabled (ltt_enabled)",
-        ["LTT MUDEL"] = "LTT MODEL",
+        ["LTT mudel"] = "LTT model",
         ["LTT mudel (ltt_model)"] = "LTT model (ltt_model)",
         ["calculate = 2.7.15 TruTops Calculate'i sobitus (bitt-täpselt); boost = TruTops Boosti LST aja järgi sobitatud mudel (parameetrid allpool)."] =
             "calculate = the 2.7.15 TruTops Calculate fit (bit-exact); boost = the model fitted to TruTops Boost LST times (parameters below).",
@@ -79,7 +79,7 @@ public static partial class UiLanguage
         ["rpt = cutting_parameters.json (imporditud loikeparameetrid.rpt); lst = kohalik ltt_lst.json masina LST-failidest (puudumisel rpt + „LTT kontrollimata”)."] =
             "rpt = cutting_parameters.json (imported loikeparameetrid.rpt); lst = the local ltt_lst.json from the machine's LST files (missing → rpt + „LTT unverified”).",
         ["rpt (loikeparameetrid.rpt)"] = "rpt (loikeparameetrid.rpt)", ["lst (ltt_lst.json)"] = "lst (ltt_lst.json)",
-        ["CALCULATE-MUDEL JA TRUTOPS CALCULATE"] = "CALCULATE MODEL AND TRUTOPS CALCULATE",
+        ["Calculate-mudel ja TruTops Calculate"] = "Calculate model and TruTops Calculate",
         ["Nurga kiirendus m/s² (ltt_corner_accel)"] = "Corner acceleration m/s² (ltt_corner_accel)",
         ["calculate-mudel: täispeatuse mudel v/a nurga kohta, 0,1–100 (sobitatud 1,8)."] = "calculate model: full-stop model v/a per corner, 0.1–100 (fitted 1.8).",
         ["Kontuuri lisaaeg s (ltt_contour_overhead_s)"] = "Contour overhead s (ltt_contour_overhead_s)",

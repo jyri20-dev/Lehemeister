@@ -24,6 +24,12 @@ internal sealed class DxfReadReport
     public int PaperSpace { get; set; }
     public int FitPointSplines { get; set; }
     public int Vertices { get; set; }
+    /// <summary>2.7.33: dashed lines (bend lines, hidden edges) left out of the cut, and their length in mm.</summary>
+    public int DashedLines { get; set; }
+    public double DashedLength { get; set; }
+    /// <summary>Closed contours made of dashed lines only: a hole drawn with the wrong linetype would go missing from the cut.</summary>
+    public int DashedRings { get; set; }
+    public double DashedRingLength { get; set; }
 
     public static void Add(Dictionary<string, int> counts, string key, int n = 1)
         => counts[key] = counts.TryGetValue(key, out var c) ? c + n : n;
@@ -66,6 +72,7 @@ internal sealed class DxfGeometryCollector
     private readonly double _scale;
     private readonly DxfReadReport _report;
     private readonly CancellationToken _ct;
+    private bool _dashed;
 
     public List<DxfPath> Paths { get; } = new();
     /// <summary>Geometry on layers whose name says they are not cut (dimensions, text, frame, ...).</summary>
@@ -116,6 +123,7 @@ internal sealed class DxfGeometryCollector
                 case DxfLayerPolicy.Kind.NonCut: DxfReadReport.Add(_report.ExcludedLayers, layerName); excluded = true; break;
                 case DxfLayerPolicy.Kind.UnknownCut: DxfReadReport.Add(_report.UnknownLayers, layerName); break;
             }
+            _dashed = DxfLinetypePolicy.IsDashed(entity, layer);
             try { AddGeometry(entity, xf, layerName, kind, excluded ? Excluded : Paths); }
             catch (DxfTooComplexException) { throw; }
             catch (OperationCanceledException) { throw; }
@@ -343,7 +351,7 @@ internal sealed class DxfGeometryCollector
 
     private void Emit(List<(double X, double Y)> local, bool closed, Affine2 xf, string layer, string kind, List<DxfPath> target)
     {
-        var path = new DxfPath { Closed = closed, Layer = layer, Kind = kind };
+        var path = new DxfPath { Closed = closed, Layer = layer, Kind = kind, Dashed = _dashed };
         foreach (var (x, y) in local)
         {
             var (wx, wy) = xf.Apply(x, y);

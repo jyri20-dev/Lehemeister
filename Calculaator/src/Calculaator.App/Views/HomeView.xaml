@@ -4,7 +4,7 @@
     <Grid Background="{DynamicResource Theme.Background.EEF2F7}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Margin="18"><TextBlock Text="Imporditud detailid" FontSize="24" FontWeight="SemiBold"/></StackPanel>
-        <Border Grid.Row="1" Margin="18" Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="6" Padding="10">
+        <Border Grid.Row="1" Margin="18" Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="0" Padding="10">
             <DataGrid ItemsSource="{Binding Parts}" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" IsReadOnly="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Nimi" Binding="{Binding Name}" Width="2*"/>

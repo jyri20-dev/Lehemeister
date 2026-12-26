@@ -20,6 +20,61 @@ Check(ProductionBatches.Label(1, 6, "S355", "Star 12", 1, english: true) == "Bat
 Check(ProductionBatches.ShortLabel(2, 15, "S355 J2", "Gaas") == "Partii 2 · 15 mm S355 J2 · Gaas", "lühinimi ilma detailide arvuta");
 Check(ProductionBatches.Thickness(0.75) == "0,75" && ProductionBatches.Thickness(10) == "10", "paksus ümardamata ja komaga");
 
+// ── Valitud täpne laokirje (2.7.33): sama kuvanimega artiklitest jääb valitu alles ──
+MaterialConfig M(string key, string mark, double t) => new() { Key = key, Mark = mark, ThicknessMm = t };
+var stockList = new[] { M("jr3", "S355 JR", 3), M("j2_3", "S355 J2", 3), M("jr5", "S355 JR", 5), M("j2_5", "S355 J2", 5), M("k3", "S355 kliendi", 3) };
+MaterialConfig Pick(MaterialConfig? chosen, double t) => MaterialSelection.Ranked(stockList, chosen).First(m => m.ThicknessMm == t);
+Check(Pick(stockList[1], 3).Key == "j2_3", "valitud S355 J2 3 mm jääb S355 J2 3 mm");
+Check(Pick(stockList[1], 5).Key == "j2_5", "paksuse vahetusel jääb sama täpne mark (S355 J2 5 mm)");
+Check(Pick(null, 3).Key == MaterialSelection.Ranked(stockList, null).First(m => m.ThicknessMm == 3).Key && !Pick(null, 3).Mark.Contains("kliendi"), "valikuta: tavaline kirje enne kliendi oma");
+Check(Pick(stockList[4], 3).Key == "k3" && !Pick(stockList[4], 5).Mark.Contains("kliendi"), "kliendi materjal jääb valituks; muu paksusega, mida kliendi omas pole, võetakse tavaline");
+var pf = System.Text.Json.JsonSerializer.Deserialize<FinestSteelCalculator.App.Wpf.Models.ProjectFile>(System.Text.Json.JsonSerializer.Serialize(new FinestSteelCalculator.App.Wpf.Models.ProjectFile { SelectedMaterialKey = "j2_3" }))!;
+Check(pf.SelectedMaterialKey == "j2_3", "projektifail hoiab täpse laokirje");
+Check(!System.Text.Json.JsonSerializer.Serialize(new FinestSteelCalculator.App.Wpf.Models.ProjectFile()).Contains("SelectedMaterialKey"), "valikuta projektifaili uut välja ei kirjutata");
+
+// ── Tihedus, mis margiga ei sobi (2.7.33) ──
+foreach (var mark in new[] { "vask", "VASK CW021A", "CuOf", "CW024A / vask", "CW008A", "vask kliendi" }) Check(MaterialDensity.Expected(mark) == MaterialDensity.Copper, $"tihedus: {mark} on vask");
+foreach (var mark in new[] { "Messing", "CuZn37 (messing)", "x1000x2000 CW508L messing", "MESSING CW612N", "CW508L", "Messing MS158" }) Check(MaterialDensity.Expected(mark) == MaterialDensity.Brass, $"tihedus: {mark} on messing");
+foreach (var mark in new[] { "S355 J2", "DX51D+Z275", "EN1.4301 2B", "AW5754 H22", "Vedruteras C75S+ QT 300x2000mm", "HARDOX450", "DC01+ZE", "", "65G (karastatav Vedruteras )" }) Check(MaterialDensity.Expected(mark) == null, $"tihedus: „{mark}” kohta ei öelda midagi");
+Check(MaterialDensity.IsDoubtful(new MaterialConfig { Mark = "vask", Density = 7.85 }) && !MaterialDensity.IsDoubtful(new MaterialConfig { Mark = "vask", Density = 8.9 })
+      && MaterialDensity.IsDoubtful(new MaterialConfig { Mark = "Messing", Density = 7.85 }) && !MaterialDensity.IsDoubtful(new MaterialConfig { Mark = "Messing", Density = 8.5 })
+      && !MaterialDensity.IsDoubtful(new MaterialConfig { Mark = "S355 J2", Density = 7.85 }), "tihedus: terase 7,85 vasel ja messingul on kahtlane, 8,9 ja 8,5 on korras");
+
+// ── Pooleli töö taastefail (2.7.33) ──
+string recoveryDir = Path.Combine(Path.GetTempPath(), "calc-pooleli-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var first = new WorkRecovery(recoveryDir, "101-20260101", _ => false);
+    Check(first.Abandoned().Count == 0, "taastefail: kausta pole = pole midagi pakkuda");
+    first.Save("{\"a\":1}"); first.Save("{\"a\":2}");
+    Check(File.ReadAllText(first.CurrentPath) == "{\"a\":2}" && Directory.GetFiles(recoveryDir).Length == 1, "taastefail: teine kirjutamine asendab esimese ja ajutist faili ei jää");
+    Check(first.Abandoned().Count == 0, "taastefail: oma seansi faili ei pakuta");
+    Check(new WorkRecovery(recoveryDir, "202-20260101", s => s == "101-20260101").Abandoned().Count == 0, "taastefail: teise töötava programmi faili ei pakuta");
+    var next = new WorkRecovery(recoveryDir, "101-20260102", _ => false);
+    Check(next.Abandoned() is [{ } left] && left.FullName == first.CurrentPath, "taastefail: lõpetanud seansi töö pakutakse, ka siis, kui uus programm sai sama protsessinumbri");
+    Check(new WorkRecovery(recoveryDir, WorkRecovery.ThisSession()).Abandoned().Count == 1, "taastefail: protsess, mida ei ole või mis algas hiljem, ei tööta");
+    string kept = next.SetAside(next.Abandoned()[0]);
+    Check(File.ReadAllText(kept) == "{\"a\":2}" && next.Abandoned().Count == 0, "taastefail: taastamata töö jääb kausta „varem” alles ja rohkem ei küsita");
+    for (int i = 0; i < WorkRecovery.KeepOld + 3; i++)
+    {
+        var s = new WorkRecovery(recoveryDir, $"{300 + i}-20260101", _ => false);
+        s.Save("{}");
+        File.SetLastWriteTimeUtc(s.CurrentPath, new DateTime(2026, 1, 1).AddMinutes(i));
+        next.SetAside(next.Abandoned()[0]);
+    }
+    Check(Directory.GetFiles(next.OldDir).Length == WorkRecovery.KeepOld && File.Exists(kept), $"taastefail: alles jäävad viimased {WorkRecovery.KeepOld}, kustutatakse vanimad");
+    next.Save("{}"); next.Clear(); next.Clear();
+    Check(!File.Exists(next.CurrentPath), "taastefail: salvestatud töö fail eemaldatakse");
+    using (new FileStream(first.CurrentPath + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+    {
+        bool failed = false;
+        File.WriteAllText(first.CurrentPath, "vana");
+        try { WorkRecovery.WriteAtomic(first.CurrentPath, "uus"); } catch (IOException) { failed = true; }
+        Check(failed && File.ReadAllText(first.CurrentPath) == "vana", "salvestus: ebaõnnestunud kirjutamine ei riku eelmist faili");
+    }
+}
+finally { if (Directory.Exists(recoveryDir)) Directory.Delete(recoveryDir, true); }
+
 // ── Ekspordi eelkontroll ──
 var star = new MachineConfig { Id = "star12", Name = "Star 12" };
 var fiber = new MachineConfig { Id = "fiber1", Name = "FIBER1", BedWidthMm = 3000, BedHeightMm = 1500 };

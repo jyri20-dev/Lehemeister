@@ -45,11 +45,11 @@ internal static class SheetSizesByThicknessDialog
             Grid.SetColumn(t, column); Grid.SetRow(t, 0);
             grid.Children.Add(t);
         }
-        Header(L("PAKSUS · MATERJAL · PINK", "THICKNESS · MATERIAL · MACHINE"), 0);
-        Header(L("DETAILE", "PARTS"), 1);
-        Header(L("LEHT 1", "SHEET 1"), 2);
-        Header(L("LEHT 2 (valikuline)", "SHEET 2 (optional)"), 3);
-        Header(L("LEHT 3 (valikuline)", "SHEET 3 (optional)"), 4);
+        Header(L("Paksus · materjal · pink", "Thickness · material · machine"), 0);
+        Header(L("Detaile", "Parts"), 1);
+        Header(L("Leht 1", "Sheet 1"), 2);
+        Header(L("Leht 2 (valikuline)", "Sheet 2 (optional)"), 3);
+        Header(L("Leht 3 (valikuline)", "Sheet 3 (optional)"), 4);
 
         var combos = new List<ComboBox[]>();
         for (int r = 0; r < items.Count; r++)

@@ -89,7 +89,7 @@ internal static class UsageConsentStrip
 
         var strip = new Border
         {
-            Child = content, Padding = new Thickness(16, 12, 10, 12), Margin = new Thickness(18, 0, 0, 40), CornerRadius = new CornerRadius(6),
+            Child = content, Padding = new Thickness(16, 12, 10, 12), Margin = new Thickness(18, 0, 0, 40), CornerRadius = new CornerRadius(0),
             BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
             SnapsToDevicePixels = true,
         };

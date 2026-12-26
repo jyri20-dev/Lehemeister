@@ -59,8 +59,11 @@ Namespace Bending
             Return result
         End Function
 
-        ''' <summary>Lehtdetail 2D lahtilaotusest: kontuur, avad ja paindejooned (kihid Bend Lines Up / Down, BEND …). Paksus 0: loetakse jooniselt.</summary>
-        Public Shared Function FromDrawing(fileName As String, thickness As Double, radius As Double) As SheetPart
+        ''' <summary>Lehtdetail 2D lahtilaotusest: kontuur, avad ja paindejooned (kihid Bend Lines Up / Down, BEND …). Paksus 0: loetakse jooniselt.
+        ''' toolFactor: valitud tööriista K-tegur joonisele, kus oma tegurit (K=…) ei ole; 0 = vaikimisi tegur. deduction: tööriista
+        ''' mahaarvamine 90° juures. Kui paindejoonel on oma raadius, tuleb tegur sellest: sama raadius annab siis samad välismõõdud ka
+        ''' siis, kui see anti 3D-s.</summary>
+        Public Shared Function FromDrawing(fileName As String, thickness As Double, radius As Double, Optional toolFactor As Double = 0, Optional deduction As Double = 0) As SheetPart
             Dim sheet = DrawingSheetBends.Read(fileName)
             ' Paindejoonteta joonis on tasane plaat.
             Dim blank = If(sheet?.Blank, FlatBlank.Load(fileName))
@@ -68,7 +71,9 @@ Namespace Bending
                                blank.Holes.Select(Function(hole) New List(Of DraftCurve) From {DraftCurve.Circle(New DPoint(hole.X, hole.Y), hole.Diameter / 2)}).
                                Concat(blank.Cutouts.Select(Function(cut) cut.Select(AddressOf CurveOf).ToList())), thickness)
             If result Is Nothing Then Throw New InvalidDataException("Joonise kontuur ei ole kinni.")
-            Dim neutral = If(sheet?.Marks, New List(Of DrawingBendMark)).Select(Function(mark) mark.KFactor).Where(Function(value) Not Double.IsNaN(value)).DefaultIfEmpty(BentSolidStep.KFactor).First()
+            Dim drawn = If(sheet?.Marks, New List(Of DrawingBendMark))
+            Dim tool = NeutralFor(drawn.Where(Function(mark) Not ClosedHem.IsHem(mark.Angle)).Select(Function(mark) If(Double.IsNaN(mark.Radius), radius, mark.Radius)), thickness, radius, toolFactor, deduction)
+            Dim neutral = drawn.Select(Function(mark) mark.KFactor).Where(Function(value) Not Double.IsNaN(value)).DefaultIfEmpty(If(tool > 0, tool, BentSolidStep.KFactor)).First()
             result.KFactor = neutral
             For Each mark In If(sheet?.Marks, New List(Of DrawingBendMark))
                 result.Marks.Add(New DrawingBendMark With {.X1 = mark.X1, .Y1 = mark.Y1, .X2 = mark.X2, .Y2 = mark.Y2, .Up = mark.Up, .Length = mark.Length,
@@ -138,6 +143,14 @@ Namespace Bending
             Return FlatSketch.BendLayerDxf(flat.Outline.SelectMany(Function(curve) If(curve.IsCircle, {curve.Part(0, 0.5), curve.Part(0.5, 1)}, {curve})).Select(AddressOf Segment),
                 flat.Cutouts.Where(round).Select(Function(cut) New FlatBlank.Hole With {.X = cut(0).Center.X, .Y = cut(0).Center.Y, .Diameter = 2 * cut(0).Radius}),
                 flat.Cutouts.Where(Function(cut) Not round(cut)).Select(Function(cut) cut.Select(AddressOf Segment).ToList()), marks_, Thickness, textHeight)
+        End Function
+
+        ''' <summary>Detaili K-tegur tööriista järgi: kõige sagedasem siseraadius (radii) ja tööriista mahaarvamine; kui see on tööriista enda
+        ''' raadius (toolRadius) või mahaarvamist ei ole, siis toolFactor.</summary>
+        Public Shared Function NeutralFor(radii As IEnumerable(Of Double), thickness As Double, toolRadius As Double, toolFactor As Double, deduction As Double) As Double
+            Dim common = radii.Where(Function(value) value > 0).GroupBy(Function(value) Math.Round(value, 3)).OrderByDescending(Function(same) same.Count()).ThenBy(Function(same) same.Key).FirstOrDefault()
+            If common Is Nothing OrElse Not (deduction > 0) OrElse Not (toolFactor > 0) OrElse Math.Abs(common.Key - toolRadius) < 0.006 Then Return toolFactor
+            Return KFactorFor(deduction, common.Key, thickness)
         End Function
 
         ''' <summary>K-tegur, mille korral 90° painde mahaarvamine on just see arv (tööriistast või tabelist).</summary>

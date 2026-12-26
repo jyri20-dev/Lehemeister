@@ -21,13 +21,13 @@
             <Setter Property="Margin" Value="0,2,0,8"/>
         </Style>
         <Style x:Key="MSection" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Named.TextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
         <Style x:Key="MInput" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -39,7 +39,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="MPassword" TargetType="PasswordBox">
-            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Named.Panel2Brush}"/>
             <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -60,7 +60,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
@@ -68,7 +68,7 @@
             <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Margin" Value="0,4,0,6"/>
         </Style>
@@ -95,7 +95,7 @@
             <!-- ── Ühendus ────────────────────────────────────────────────────────────── -->
             <Border Style="{StaticResource MCard}">
                 <StackPanel>
-                    <TextBlock Text="ÜHENDUS" Style="{StaticResource MSection}"/>
+                    <TextBlock Text="Ühendus" Style="{StaticResource MSection}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="190"/>
@@ -145,7 +145,7 @@
             <!-- ── Pakkumise read ─────────────────────────────────────────────────────── -->
             <Border Style="{StaticResource MCard}">
                 <StackPanel>
-                    <TextBlock Text="PAKKUMISE READ" Style="{StaticResource MSection}"/>
+                    <TextBlock Text="Pakkumise read" Style="{StaticResource MSection}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="190"/>

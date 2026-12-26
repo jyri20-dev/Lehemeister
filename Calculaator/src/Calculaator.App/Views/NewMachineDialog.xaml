@@ -17,7 +17,7 @@
     </Window.Resources>
 
     <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
-            BorderThickness="1" CornerRadius="8"
+            BorderThickness="1" CornerRadius="0"
             Margin="14">
         <StackPanel Margin="20">
             <TextBlock Text="Lisa masin"
@@ -27,7 +27,7 @@
             <TextBlock Text="Masina nimi" Style="{StaticResource LblStyle}"/>
             <TextBox x:Name="TxtName" Height="33" Margin="0,0,0,4" TextChanged="TxtName_TextChanged"
                      ToolTip="Nimi peab olema kordumatu; Monitori operatsioonikood tuletatakse nimest (nt Gaas → GAAS) ja seda saab Masinad lehel muuta."/>
-            <TextBlock x:Name="TxtIdPreview" Text="" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="10.5" Margin="0,0,0,12"/>
+            <TextBlock x:Name="TxtIdPreview" Text="" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="11" Margin="0,0,0,12"/>
 
             <TextBlock Text="Kopeeri seaded masinalt (mall)" Style="{StaticResource LblStyle}"/>
             <ComboBox x:Name="CbTemplate" Height="33" Margin="0,0,0,12" DisplayMemberPath="Name"
